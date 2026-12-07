@@ -68,6 +68,7 @@ Some skills are copies or adaptations from these sources:
 - [i-have-adhd](https://github.com/ayghri/i-have-adhd) by [Ayoub Ghriss - ayghri](https://github.com/ayghri)
 - [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) by [multica-ai](https://github.com/multica-ai)
 - [pstack](https://github.com/cursor/plugins/tree/main/pstack) by [Lauren Tan - poteto](https://github.com/poteto)
+- [humanizer](https://github.com/blader/humanizer) by [blader](https://github.com/blader)
 
 ## License
 
