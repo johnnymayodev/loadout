@@ -8,10 +8,10 @@ on:
 permissions:
   contents: read
 
-# agent-links is a Go module in a subdirectory of this monorepo.
+# loadout is a Go module in a subdirectory of this monorepo.
 defaults:
   run:
-    working-directory: agent-links
+    working-directory: loadout
 
 jobs:
   validate:
@@ -96,8 +96,8 @@ jobs:
           fi
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: agent-links/go.mod
-          cache-dependency-path: agent-links/go.sum
+          go-version-file: loadout/go.mod
+          cache-dependency-path: loadout/go.sum
           cache: true
       - name: Check formatting
         run: |
@@ -122,8 +122,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: agent-links/go.mod
-          cache-dependency-path: agent-links/go.sum
+          go-version-file: loadout/go.mod
+          cache-dependency-path: loadout/go.sum
           cache: true
       - name: Cross-build release assets
         run: |
@@ -136,7 +136,7 @@ jobs:
           cp run.sh dist/run.sh
           chmod 0755 dist/run.sh
       - name: Generate checksums
-        working-directory: agent-links/dist
+        working-directory: loadout/dist
         run: |
           if command -v sha256sum >/dev/null 2>&1; then
             hash() { sha256sum "$1"; }
@@ -144,10 +144,10 @@ jobs:
             hash() { shasum -a 256 "$1"; }
           fi
           for target in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
-            hash "agent-links-$target" > "checksums-$target.txt"
+            hash "loadout-$target" > "checksums-$target.txt"
           done
       - name: Verify release assets
-        working-directory: agent-links/dist
+        working-directory: loadout/dist
         run: |
           # Token matching keeps this independent of the `file` implementation
           # (Apple and GNU format Mach-O headers differently).
@@ -164,10 +164,10 @@ jobs:
             done
             printf 'verified %s: %s\n' "$asset" "$description"
           }
-          require_tokens agent-links-darwin-arm64 'Mach-O' 'arm64'
-          require_tokens agent-links-darwin-x64 'Mach-O' 'x86_64'
-          require_tokens agent-links-linux-arm64 'ELF' 'aarch64' 'statically linked'
-          require_tokens agent-links-linux-x64 'ELF' 'x86-64' 'statically linked'
+          require_tokens loadout-darwin-arm64 'Mach-O' 'arm64'
+          require_tokens loadout-darwin-x64 'Mach-O' 'x86_64'
+          require_tokens loadout-linux-arm64 'ELF' 'aarch64' 'statically linked'
+          require_tokens loadout-linux-x64 'ELF' 'x86-64' 'statically linked'
           if command -v sha256sum >/dev/null 2>&1; then
             verify() { sha256sum --strict -c "$1"; }
           else
@@ -188,27 +188,27 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            agent-links/dist/agent-links-darwin-arm64
-            agent-links/dist/agent-links-darwin-x64
-            agent-links/dist/agent-links-linux-arm64
-            agent-links/dist/agent-links-linux-x64
-            agent-links/dist/checksums-darwin-arm64.txt
-            agent-links/dist/checksums-darwin-x64.txt
-            agent-links/dist/checksums-linux-arm64.txt
-            agent-links/dist/checksums-linux-x64.txt
-            agent-links/dist/run.sh
+            loadout/dist/loadout-darwin-arm64
+            loadout/dist/loadout-darwin-x64
+            loadout/dist/loadout-linux-arm64
+            loadout/dist/loadout-linux-x64
+            loadout/dist/checksums-darwin-arm64.txt
+            loadout/dist/checksums-darwin-x64.txt
+            loadout/dist/checksums-linux-arm64.txt
+            loadout/dist/checksums-linux-x64.txt
+            loadout/dist/run.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-assets
           path: |
-            agent-links/dist/agent-links-*
-            agent-links/dist/checksums-*.txt
-            agent-links/dist/run.sh
+            loadout/dist/loadout-*
+            loadout/dist/checksums-*.txt
+            loadout/dist/run.sh
 
   publish:
     needs: build
     runs-on: ubuntu-24.04
-    # Release assets are downloaded to the workspace root, not agent-links/.
+    # Release assets are downloaded to the workspace root, not loadout/.
     defaults:
       run:
         working-directory: .
@@ -243,7 +243,7 @@ jobs:
             printf 'error: missing bootstrap script artifact\n' >&2
             exit 1
           fi
-          if ! cmp -s artifacts/run.sh agent-links/run.sh; then
+          if ! cmp -s artifacts/run.sh loadout/run.sh; then
             printf 'error: staged run.sh does not match the release tag\n' >&2
             exit 1
           fi
@@ -272,14 +272,14 @@ jobs:
           fi
           set --
           for target in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
-            set -- "$@" "artifacts/agent-links-$target" "artifacts/checksums-$target.txt"
+            set -- "$@" "artifacts/loadout-$target" "artifacts/checksums-$target.txt"
           done
           set -- "$@" artifacts/run.sh
           gh release upload "$RELEASE_TAG" "$@" --clobber
           expected_assets="$(
             {
               for target in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
-                printf '%s\n' "agent-links-$target" "checksums-$target.txt"
+                printf '%s\n' "loadout-$target" "checksums-$target.txt"
               done
               printf '%s\n' "run.sh"
             } | sort
@@ -309,7 +309,7 @@ jobs:
           gh release edit "$RELEASE_TAG" --draft=false
           printf 'published release %s\n' "$RELEASE_TAG"
 
-  # Commit the published binaries to agent-links/bin/ through a PR, so a
+  # Commit the published binaries to loadout/bin/ through a PR, so a
   # checkout can run them with no Go install and no network. A PR opened
   # with GITHUB_TOKEN does not trigger CI: run CI on its branch by hand
   # before merging.
@@ -330,27 +330,27 @@ jobs:
         with:
           name: release-assets
           path: artifacts
-      - name: Stage binaries in agent-links/bin
+      - name: Stage binaries in loadout/bin
         run: |
-          mkdir -p agent-links/bin
-          : > agent-links/bin/checksums.txt
+          mkdir -p loadout/bin
+          : > loadout/bin/checksums.txt
           for target in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
             (cd artifacts && sha256sum --strict -c "checksums-$target.txt")
-            cp "artifacts/agent-links-$target" agent-links/bin/
-            chmod 0755 "agent-links/bin/agent-links-$target"
-            cat "artifacts/checksums-$target.txt" >> agent-links/bin/checksums.txt
+            cp "artifacts/loadout-$target" loadout/bin/
+            chmod 0755 "loadout/bin/loadout-$target"
+            cat "artifacts/checksums-$target.txt" >> loadout/bin/checksums.txt
           done
-          (cd agent-links/bin && sha256sum --strict -c checksums.txt)
+          (cd loadout/bin && sha256sum --strict -c checksums.txt)
       - name: Open the binaries PR
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          if [ -z "$(git status --porcelain -- agent-links/bin)" ]; then
-            printf 'agent-links/bin already holds the %s binaries\n' "$RELEASE_TAG"
+          if [ -z "$(git status --porcelain -- loadout/bin)" ]; then
+            printf 'loadout/bin already holds the %s binaries\n' "$RELEASE_TAG"
             exit 0
           fi
-          branch="chore/agent-links-${RELEASE_TAG}-binaries"
+          branch="chore/loadout-${RELEASE_TAG}-binaries"
           if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
             printf 'a PR from %s is already open\n' "$branch"
             exit 0
@@ -358,11 +358,11 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -c "$branch"
-          git add agent-links/bin
-          git commit -m "chore(agent-links): commit ${RELEASE_TAG} binaries"
+          git add loadout/bin
+          git commit -m "chore(loadout): commit ${RELEASE_TAG} binaries"
           git push origin "$branch"
           gh pr create --base main --head "$branch" \
-            --title "chore(agent-links): commit ${RELEASE_TAG} binaries" \
-            --body "Commits the ${RELEASE_TAG} release binaries and bin/checksums.txt, so a checkout runs agent-links with no Go install and no network.
+            --title "chore(loadout): commit ${RELEASE_TAG} binaries" \
+            --body "Commits the ${RELEASE_TAG} release binaries and bin/checksums.txt, so a checkout runs loadout with no Go install and no network.
 
           This PR was opened with GITHUB_TOKEN, so CI did not run on it. Run the CI workflow on \`${branch}\` (Actions → CI → Run workflow) and wait for it to pass before merging."

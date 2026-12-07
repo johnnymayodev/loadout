@@ -1,0 +1,33 @@
+Link plan:
+  Create these symlinks (creating missing parent directories if needed):
+    ~/.agents/skills/synced -> ~/.loadout/skills/global/synced
+    ~/.cursor/skills/synced -> ~/.loadout/skills/global/synced
+    ~/.config/opencode/skills/synced -> ~/.loadout/skills/global/synced
+    ~/.pi/agent/skills/synced -> ~/.loadout/skills/global/synced
+    ~/.omp/agent/skills/synced -> ~/.loadout/skills/global/synced
+    ~/.grok/skills/synced -> ~/.loadout/skills/global/synced
+    ~/.hermes/skills/synced -> ~/.loadout/skills/global/synced
+    ~/.config/muse/skills/synced -> ~/.loadout/skills/global/synced
+    ~/.gemini/config/skills/synced -> ~/.loadout/skills/global/synced
+  Unavailable skill/harness pairs:
+    ~/.claude/skills/synced: Claude reserves the name "synced" for skills synced from claude.ai
+  Existing files and unrelated symlinks will not be overwritten.
+Type "yes" to create the 9 symlink(s) listed above: Confirmation received; creating 9 symlink(s).
+created directory ~/.agents
+created symlink ~/.agents/skills/synced
+created directory ~/.cursor
+created symlink ~/.cursor/skills/synced
+created directory ~/.config
+created symlink ~/.config/opencode/skills/synced
+created directory ~/.pi
+created symlink ~/.pi/agent/skills/synced
+created directory ~/.omp
+created symlink ~/.omp/agent/skills/synced
+created directory ~/.grok
+created symlink ~/.grok/skills/synced
+created directory ~/.hermes
+created symlink ~/.hermes/skills/synced
+created directory ~/.config/muse
+created symlink ~/.config/muse/skills/synced
+created directory ~/.gemini
+created symlink ~/.gemini/config/skills/synced

@@ -1,0 +1,13 @@
+Unlink plan:
+  Remove only these managed symlink entries (not their target files):
+    ~/.config/opencode/skills/git-release -> ~/.loadout/skills/global/git-release
+  Already absent: ~/.claude/skills/git-release
+  Already absent: ~/.agents/skills/git-release
+  Already absent: ~/.cursor/skills/git-release
+  Already absent: ~/.pi/agent/skills/git-release
+  Already absent: ~/.omp/agent/skills/git-release
+  Already absent: ~/.grok/skills/git-release
+  Already absent: ~/.hermes/skills/git-release
+  Already absent: ~/.config/muse/skills/git-release
+  Already absent: ~/.gemini/config/skills/git-release
+  Regular files and unrelated symlinks will be left untouched.

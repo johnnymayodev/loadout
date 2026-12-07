@@ -1,0 +1,10 @@
+What do you want to manage?
+Choose: [1] instructions (AGENTS.global.md)  [2] skills  [q] cancel: Global instructions: {{HOME}}/.loadout/AGENTS.global.md
+
+┌──┬─────────────────┬───────────┬─────────────────────┐
+│  │ Harness         │ Installed │ Global instructions │
+├──┼─────────────────┼───────────┼─────────────────────┤
+│  │ (none detected) │           │                     │
+└──┴─────────────────┴───────────┴─────────────────────┘
+Interactive selection needs a terminal; no changes made.
+Cancelled. No changes made.

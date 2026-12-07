@@ -1,0 +1,34 @@
+Link plan:
+  Create these symlinks (creating missing parent directories if needed):
+    ~/.claude/skills/git-release -> ~/.loadout/skills/global/git-release
+    ~/.agents/skills/git-release -> ~/.loadout/skills/global/git-release
+    ~/.cursor/skills/git-release -> ~/.loadout/skills/global/git-release
+    ~/.config/opencode/skills/git-release -> ~/.loadout/skills/global/git-release
+    ~/.pi/agent/skills/git-release -> ~/.loadout/skills/global/git-release
+    ~/.omp/agent/skills/git-release -> ~/.loadout/skills/global/git-release
+    ~/.grok/skills/git-release -> ~/.loadout/skills/global/git-release
+    ~/.hermes/skills/git-release -> ~/.loadout/skills/global/git-release
+    ~/.config/muse/skills/git-release -> ~/.loadout/skills/global/git-release
+    ~/.gemini/config/skills/git-release -> ~/.loadout/skills/global/git-release
+  Existing files and unrelated symlinks will not be overwritten.
+Type "yes" to create the 10 symlink(s) listed above: Confirmation received; creating 10 symlink(s).
+created directory ~/.claude
+created symlink ~/.claude/skills/git-release
+created directory ~/.agents
+created symlink ~/.agents/skills/git-release
+created directory ~/.cursor
+created symlink ~/.cursor/skills/git-release
+created directory ~/.config
+created symlink ~/.config/opencode/skills/git-release
+created directory ~/.pi
+created symlink ~/.pi/agent/skills/git-release
+created directory ~/.omp
+created symlink ~/.omp/agent/skills/git-release
+created directory ~/.grok
+created symlink ~/.grok/skills/git-release
+created directory ~/.hermes
+created symlink ~/.hermes/skills/git-release
+created directory ~/.config/muse
+created symlink ~/.config/muse/skills/git-release
+created directory ~/.gemini
+created symlink ~/.gemini/config/skills/git-release

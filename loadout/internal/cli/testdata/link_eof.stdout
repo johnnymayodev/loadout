@@ -1,0 +1,13 @@
+Link plan:
+  Create these symlinks (creating missing parent directories if needed):
+    ~/.claude/CLAUDE.md -> ~/.loadout/AGENTS.global.md
+    ~/.codex/AGENTS.md -> ~/.loadout/AGENTS.global.md
+    ~/.config/opencode/AGENTS.md -> ~/.loadout/AGENTS.global.md
+    ~/.pi/agent/AGENTS.md -> ~/.loadout/AGENTS.global.md
+    ~/.omp/agent/AGENTS.md -> ~/.loadout/AGENTS.global.md
+    ~/.grok/AGENTS.md -> ~/.loadout/AGENTS.global.md
+    ~/.hermes/AGENTS.md -> ~/.loadout/AGENTS.global.md
+    ~/.config/muse/AGENTS.md -> ~/.loadout/AGENTS.global.md
+    ~/.gemini/AGENTS.md -> ~/.loadout/AGENTS.global.md
+  Existing files and unrelated symlinks will not be overwritten.
+Type "yes" to create the 9 symlink(s) listed above: Cancelled (no confirmation received). No changes made.

@@ -1,0 +1,8 @@
+Global instructions: {{HOME}}/.loadout/AGENTS.global.md
+
+┌──┬─────────────────┬───────────┬─────────────────────┐
+│  │ Harness         │ Installed │ Global instructions │
+├──┼─────────────────┼───────────┼─────────────────────┤
+│  │ (none detected) │           │                     │
+└──┴─────────────────┴───────────┴─────────────────────┘
+No supported harnesses were detected. Use `loadout --all` to show every supported target.

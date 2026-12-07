@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# agents
+# Loadout
 
 My AI coding agent setup in one place: global instructions, shared skills, and
 the tool that links them into every harness.
@@ -9,7 +9,7 @@ the tool that links them into every harness.
 | ------------------------------------------ | --------------------------------------------------------------------------- |
 | [`AGENTS.global.md`](AGENTS.global.md)     | My global instructions for every agent and harness                          |
 | [`skills/`](skills)                        | Skills grouped by folder (`global`, languages, services), one `<group>/<name>/SKILL.md` each |
-| [`agent-links/`](agent-links)              | Go CLI/TUI that downloads the instructions and skills and symlinks them into each harness |
+| [`loadout/`](loadout)                      | Go CLI/TUI that downloads the instructions and skills and symlinks them into each harness |
 | [`AGENTS.md`](AGENTS.md)                   | Instructions for agents working on this repository                         |
 
 The global instructions are deliberately not named `AGENTS.md`, so agents
@@ -20,40 +20,40 @@ This repository merges the former `AGENTS.md`, `SKILLS.md`, and
 
 ## Setup
 
-Run `agent-links`. No install and no Go:
+Run `loadout`. No install and no Go:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/johnnymayodev/agents/main/agent-links/run.sh | bash
+curl -fsSL https://raw.githubusercontent.com/johnnymayodev/loadout/main/loadout/run.sh | bash
 ```
 
 It opens on the **Catalog** tab, which lists `AGENTS.global.md` and every
 skill in this repository. Turn items on to download them into your store
-(`~/.global-agents`), then turn them on per harness in the **Harnesses** tab.
+(`~/.loadout`), then turn them on per harness in the **Harnesses** tab.
 The Catalog marks items with newer content in the repository; update them
 there. The **Settings** tab changes the store path or reads from a fork.
 
 Or work from a clone. Keep it anywhere except the store path:
 
 ```sh
-git clone https://github.com/johnnymayodev/agents.git
+git clone https://github.com/johnnymayodev/loadout.git
 ```
 
 ```sh
-cd agents
+cd loadout
 ```
 
 ```sh
-./agent-links/run.sh
+./loadout/run.sh
 ```
 
 From a clone, `run.sh` runs the committed binary for your machine with no
 network, and the Catalog reads items from the clone. After a `git pull`,
 update the changed items in the Catalog.
 
-See [`agent-links/README.md`](agent-links/README.md) for installation,
+See [`loadout/README.md`](loadout/README.md) for installation,
 commands, the config file, and supported harnesses.
 
-### Without agent-links
+### Without loadout
 
 - **Instructions:** copy `AGENTS.global.md` to wherever your harness
   reads global instructions (for example `~/.claude/CLAUDE.md` or
