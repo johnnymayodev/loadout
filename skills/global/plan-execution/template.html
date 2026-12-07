@@ -1,0 +1,115 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --fg: var(--foreground, #111);
+    --mut: var(--muted-foreground, #666);
+    --bd: var(--border, #ddd);
+    --cardbg: var(--card, transparent);
+    --ok: var(--success, #16a34a);
+    --warn: var(--warning, #d97706);
+    --bad: var(--destructive, #dc2626);
+    --info-c: var(--info, #2563eb);
+    --r: var(--radius, 8px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --fg: var(--foreground, #fff); --mut: var(--muted-foreground, #a3a3a3); --bd: var(--border, #262626); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--fg); font-family: var(--font-sans, system-ui, sans-serif); font-size: 13px; line-height: 1.4; }
+  .verdict { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 14px; }
+  .pill { font-weight: 600; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; }
+  .ready { color: var(--ok); } .fixes { color: var(--warn); } .blocked { color: var(--bad); }
+  h2 { font-size: 13px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); }
+  .track { border: 1px solid var(--bd); border-radius: var(--r); padding: 12px; margin-bottom: 12px; background: var(--cardbg); }
+  .track-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 10px; }
+  .track-head b { font-size: 14px; }
+  .note { color: var(--mut); }
+  .stage { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: start; }
+  .stage-label { font-size: 11px; color: var(--mut); padding-top: 6px; }
+  .stage-label .mode { display: block; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .stage-label .mode.parallel { color: var(--info-c); }
+  .parts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .serial .parts .part:not(:last-child)::after { content: "→"; position: absolute; right: -11px; top: 50%; transform: translateY(-50%); color: var(--mut); font-size: 11px; }
+  .serial .parts { gap: 6px 14px; }
+  .parallel-box { border-left: 2px solid var(--info-c); padding-left: 8px; }
+  .part { position: relative; border: 1px solid var(--bd); border-radius: calc(var(--r) - 2px); padding: 5px 8px; min-width: 0; max-width: 100%; }
+  .part .id { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; margin-right: 4px; }
+  .part .files { display: block; font-family: var(--font-mono, ui-monospace, monospace); font-size: 10.5px; color: var(--mut); overflow-wrap: anywhere; }
+  .part.done { opacity: .55; } .part.done .id::before { content: "✓ "; color: var(--ok); }
+  .part.blocked { border-color: var(--bad); } .part.blocked .id::before { content: "⛔ "; }
+  .part .why { display: block; font-size: 11px; color: var(--bad); }
+  .arrow { grid-column: 2; color: var(--mut); font-size: 12px; padding: 2px 0 2px 10px; }
+  .gate { grid-column: 2; margin: 4px 0; font-size: 12px; color: var(--warn); border: 1px dashed var(--warn); border-radius: calc(var(--r) - 2px); padding: 4px 8px; }
+  .gate::before { content: "👤 Human check: "; font-weight: 600; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 520px) { .cols { grid-template-columns: 1fr; } .stage { grid-template-columns: 1fr; gap: 4px; } .arrow, .gate { grid-column: 1; } }
+  ul { margin: 0; padding-left: 18px; } li { margin: 3px 0; }
+  .tag { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--mut); }
+  .empty { color: var(--mut); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// Replace only this object.
+const DATA = {
+  title: "Plan name",
+  verdict: "fixes",            // ready | fixes | blocked
+  verdictText: "Ready after 2 plan fixes",
+  tracks: [
+    {
+      name: "PR A: example",
+      note: "own branch, merge first",
+      stages: [
+        { label: "Stage 1", mode: "serial", gate: "Confirm X before continuing",
+          parts: [{ id: "0", name: "Example part", status: "todo" }] },
+        { label: "Stage 2", mode: "parallel",
+          parts: [
+            { id: "1", name: "Left", files: "src/a/*", status: "todo" },
+            { id: "2", name: "Right", files: "src/b/*", status: "blocked", blocked: "needs Docker" }
+          ] }
+      ]
+    }
+  ],
+  blockers: {
+    start: [{ text: "Example start blocker", parts: "all" }],
+    parts: [{ text: "Example part blocker", parts: "2" }]
+  },
+  checkpoints: [{ when: "After Stage 1", what: "Confirm X" }]
+};
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const part = p => `<div class="part ${esc(p.status)}"><span class="id">${esc(p.id)}</span>${esc(p.name)}${p.files ? `<span class="files">${esc(p.files)}</span>` : ""}${p.blocked ? `<span class="why">${esc(p.blocked)}</span>` : ""}</div>`;
+const stage = (s, last) => `
+  <div class="stage ${s.mode}">
+    <div class="stage-label">${esc(s.label)}<span class="mode ${s.mode}">${s.mode}</span></div>
+    <div class="parts ${s.mode === "parallel" ? "parallel-box" : ""}">${s.parts.map(part).join("")}</div>
+    ${s.gate ? `<div class="gate">${esc(s.gate)}</div>` : ""}
+    ${last ? "" : `<div class="arrow">↓</div>`}
+  </div>`;
+const list = items => items && items.length
+  ? `<ul>${items.map(b => `<li>${esc(b.text)} ${b.parts ? `<span class="tag">· parts ${esc(b.parts)}</span>` : ""}</li>`).join("")}</ul>`
+  : `<div class="empty">None found</div>`;
+
+document.getElementById("app").innerHTML = `
+  <div class="verdict"><span class="pill ${esc(DATA.verdict)}">${esc(DATA.verdict === "ready" ? "Ready" : DATA.verdict === "fixes" ? "Needs fixes" : "Blocked")}</span><span>${esc(DATA.verdictText)}</span></div>
+  <h2>Order of work</h2>
+  ${DATA.tracks.map(t => `
+    <div class="track">
+      <div class="track-head"><b>${esc(t.name)}</b>${t.note ? `<span class="note">${esc(t.note)}</span>` : ""}</div>
+      ${t.stages.map((s, i) => stage(s, i === t.stages.length - 1)).join("")}
+    </div>`).join("")}
+  <div class="cols">
+    <div><h2>Blocks the start</h2>${list(DATA.blockers.start)}</div>
+    <div><h2>Blocks a part (not in plan)</h2>${list(DATA.blockers.parts)}</div>
+  </div>
+  <h2>Human checkpoints</h2>
+  ${DATA.checkpoints.length ? `<ul>${DATA.checkpoints.map(c => `<li><b>${esc(c.when)}:</b> ${esc(c.what)}</li>`).join("")}</ul>` : `<div class="empty">None</div>`}
+`;
+</script>
+</body>
+</html>
