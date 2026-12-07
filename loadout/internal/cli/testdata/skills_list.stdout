@@ -1,0 +1,14 @@
+Skills in ~/.loadout
+
+┌──┬─────────────┬─────────────┬───────┬────────┬──────────┬────┬─────┬──────┬──────────────┬───────────┬─────────────┐
+│  │ Skill       │ Claude Code │ Codex │ Cursor │ OpenCode │ Pi │ OMP │ Grok │ Hermes Agent │ Muse Code │ Antigravity │
+├──┼─────────────┼─────────────┼───────┼────────┼──────────┼────┼─────┼──────┼──────────────┼───────────┼─────────────┤
+│  │ git-release │ ·           │ ·     │ ·      │ ✓        │ ·  │ ·   │ ·    │ ·            │ ·         │ ·           │
+│  │ pdf-tools   │ !           │ ·     │ ·      │ ·        │ ·  │ ·   │ ·    │ ·            │ ·         │ ·           │
+│  │ synced      │ –           │ ·     │ ·      │ ·        │ ·  │ ·   │ ·    │ ·            │ ·         │ ·           │
+└──┴─────────────┴─────────────┴───────┴────────┴──────────┴────┴─────┴──────┴──────────────┴───────────┴─────────────┘
+Legend: ✓ managed  · absent  ! conflict  – unavailable
+
+Notes:
+  ~/.claude/skills/pdf-tools: existing path; not overwritten
+  ~/.claude/skills/synced: Claude reserves the name "synced" for skills synced from claude.ai

@@ -1,7 +1,0 @@
-Global instructions: {{HOME}}/.global-agents/AGENTS.global.md
-
-┌──┬─────────────────┬───────────┬─────────────────────┐
-│  │ Harness         │ Installed │ Global instructions │
-├──┼─────────────────┼───────────┼─────────────────────┤
-│  │ [ ] Claude Code │ Yes       │ ~/.claude/CLAUDE.md │
-└──┴─────────────────┴───────────┴─────────────────────┘

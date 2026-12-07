@@ -1,8 +1,0 @@
-Global instructions: {{HOME}}/.global-agents/AGENTS.global.md
-
-┌──┬─────────────────┬───────────┬─────────────────────┐
-│  │ Harness         │ Installed │ Global instructions │
-├──┼─────────────────┼───────────┼─────────────────────┤
-│  │ (none detected) │           │                     │
-└──┴─────────────────┴───────────┴─────────────────────┘
-No supported harnesses were detected. Use `agent-links --all` to show every supported target.

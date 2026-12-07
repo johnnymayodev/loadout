@@ -1,0 +1,17 @@
+usage:
+  loadout                          download items and link them into harnesses
+  loadout --all                    same, offering every supported harness
+  loadout --list [--all]           print the detected (or all) instruction targets
+  loadout link                     preview and confirm linking all supported harnesses
+  loadout unlink                   preview and confirm removal of managed links
+  loadout skills [--all]           open the Harnesses tab (non-terminal: skills table)
+  loadout skills --list [--all]    print the installed skills matrix
+  loadout skills link <skill>      preview and confirm linking one skill
+  loadout skills unlink <skill>    preview and confirm unlinking one skill
+  loadout catalog                  same as loadout (non-terminal: catalog --list)
+  loadout catalog --list           print every item in the source and its store state
+  loadout --version                print the version
+
+options (bare loadout and catalog):
+  --repo owner/name[@ref]              read items from a GitHub repository
+  --source <path>                      read items from a local checkout (wins over --repo)
