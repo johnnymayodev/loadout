@@ -1,0 +1,126 @@
+---
+name: release
+description: Release the next version of loadout end to end. Picks the version from the changes since the last tag, bumps run.sh through a release PR, merges it, pushes the tag, and merges the binaries PR. Use when the user says "release the next version", "cut a release", "ship a release", or "release vX.Y.Z".
+---
+
+# Release loadout
+
+The release procedure in `loadout/AGENTS.md` (section "Releases") is the source
+of truth. This skill runs it from start to finish without stopping, apart from
+the version check in step 2 and any failure.
+
+When the user asks for a release, they are approving this whole run: merging
+the release PR and the binaries PR into `main`, and pushing the version tag.
+That approval covers only this one release. Don't merge anything else, don't
+force-push, and don't rewrite history.
+
+## 1. Preflight
+
+- `git fetch origin --tags`. The current branch must be `main` and match
+  `origin/main` (`git status -sb`). If there are local changes or commits,
+  stop and ask; don't stash them or commit them for the user.
+- `gh auth status` must pass.
+- The last release is `git tag --list 'v*' --sort=-v:refname | head -1`. Make
+  sure `version=` in `loadout/run.sh` equals that tag without its `v`. If it
+  doesn't, an earlier release was left unfinished. Stop and report it.
+- No `release/v*` PR or `chore/loadout-v*-binaries` PR may be open
+  (`gh pr list --state open`). If one is, stop and report it.
+- Run the module checks from `loadout/`: `gofmt -l .` (it must print
+  nothing), `go vet ./...`, `go test ./...`, and `go build ./...`.
+
+## 2. Choose the version
+
+Read what changed since the last tag:
+
+```sh
+git log --no-merges --format='%h %s%n%b' <last-tag>..origin/main -- loadout ':!loadout/bin'
+git diff --stat <last-tag>..origin/main -- loadout ':!loadout/bin'
+```
+
+Only changes under `loadout/` count, not counting `loadout/bin/`. Skills and
+`AGENTS.global.md` reach users from `main` without a release. If nothing
+under `loadout/` has changed, say so and stop: there is nothing to release.
+
+Read each commit's subject and diff; don't trust the prefix alone. While the
+major version is 0:
+
+| Change in the range | Bump |
+| --- | --- |
+| Breaking: `!` or `BREAKING CHANGE`, renamed or removed commands or flags, a changed exit code, a changed store, config, or manifest format, or a moved store, config, or cache path | minor |
+| A new user-visible feature: a command, flag, key, tab, or harness | minor |
+| Only fixes, performance work, refactors, docs, tests, CI, or dependency bumps | patch |
+
+From 1.0.0 on, breaking changes bump the major version, features bump the
+minor, and everything else bumps the patch. Never go to 1.0.0 unless the
+user asks for it.
+
+Ask before you continue if any of these is true:
+
+- A commit could reasonably count in two rows of the table.
+- The bump would be major, or would reach 1.0.0.
+- The range mixes many changes and you aren't sure which one decides the bump.
+
+Ask with the harness's question tool when it has one. Offer the version you
+picked as the first, recommended option and the other plausible bump as the
+second, each with a one-line reason. When the choice is clear, don't ask:
+state the version and a one-line reason, then continue.
+
+## 3. Release PR
+
+From an up-to-date `main`:
+
+```sh
+git switch -c release/vX.Y.Z
+# set version=X.Y.Z in loadout/run.sh (no v prefix); change nothing else
+git commit -am "build(release): bump the pinned run.sh version to X.Y.Z"
+git push -u origin release/vX.Y.Z
+```
+
+Open a real PR (not a draft) to `main`. Use the commit subject as its title.
+The body is a short list of the user-visible changes going into this release.
+Wait for every check to pass. Use the harness's PR-watching tool if it has
+one; otherwise run `gh pr checks <n> --watch`. If a check fails, stop and
+report it. Don't retry by changing code.
+
+Merge with a merge commit, the way this repository merges:
+`gh pr merge <n> --merge --delete-branch`.
+
+## 4. Tag
+
+```sh
+git switch main && git pull --ff-only origin main
+git tag vX.Y.Z            # lightweight, on the merged commit
+git push origin vX.Y.Z
+```
+
+Before you push, check that the tag's commit is on `origin/main` and that
+`loadout/run.sh` at that commit says `version=X.Y.Z`.
+
+## 5. Release workflow
+
+Find the Release run for the tag
+(`gh run list --workflow release.yml --limit 5`) and wait for it:
+`gh run watch <id> --exit-status`. If it fails, stop and report the failing
+job. Leave the pushed tag and any draft release alone. Then check that
+`gh release view vX.Y.Z --json assets,isDraft` lists the four
+`loadout-<target>` binaries, the four `checksums-<target>.txt` files, and
+`run.sh`, and that `isDraft` is false.
+
+## 6. Binaries PR
+
+The workflow opens `chore(loadout): commit vX.Y.Z binaries` from
+`chore/loadout-vX.Y.Z-binaries`. CI doesn't run on that PR by itself, so
+start it on the branch:
+
+```sh
+gh workflow run ci.yml --ref chore/loadout-vX.Y.Z-binaries
+```
+
+Wait for that CI run to pass, including the `committed-binaries` job. Then
+merge the PR the same way as in step 3. Never edit `loadout/bin/` yourself.
+
+## 7. Report
+
+Finish with `git switch main && git pull --ff-only origin main`. Then report
+the version and the reason for it, the release URL, both merged PRs, and that
+curl installs and `git pull` checkouts now run vX.Y.Z.

@@ -289,6 +289,10 @@ checkout itself, so commands that reject source flags keep working.
 Releases are tag-driven. GitHub Actions runs `.github/workflows/release.yml` on
 any `v*` tag push.
 
+The project `release` skill (`.claude/skills/release/`) runs this whole
+procedure when asked to "release the next version", choosing the version from
+the changes since the last tag. Keep it in sync with the steps below.
+
 Release procedure:
 
 1. Create a `release/vX.Y.Z` branch from an up-to-date `main`.

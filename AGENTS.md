@@ -21,6 +21,8 @@ skills/<group>/<name>/SKILL.md   skills grouped by folder (global, languages, sy
 loadout/                         Go CLI/TUI that downloads the items and symlinks them into harnesses
 loadout/bin/                     release binaries and checksums.txt, committed by the release workflow
 .github/                         CI and release workflows for loadout
+.claude/skills/release/          project-only skill that runs a loadout release
+.agents/skills/release           symlink to it, for harnesses that read .agents/skills
 .gitattributes                   marks the committed binaries as binary and generated
 ```
 
