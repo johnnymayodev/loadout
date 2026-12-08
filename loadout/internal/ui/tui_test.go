@@ -119,7 +119,7 @@ func TestEmptyMatrixVariantsAreRecoverable(t *testing.T) {
 				t.Errorf("matrix view missing the harness hint:\n%s", viewText(m))
 			}
 
-			for _, key := range []tea.KeyPressMsg{keyUp(), keyDown(), keyLeft(), keyRight(), keySpace(), keyRune('a'), keyRune('n')} {
+			for _, key := range []tea.KeyPressMsg{keyUp(), keyDown(), keyLeft(), keyRight(), keySpace(), keyRune('a'), keyRune('n'), keyRune('s'), keyRune('c')} {
 				if _, cmd := m.Update(key); cmd != nil {
 					t.Fatalf("%v quit an empty matrix", key)
 				}

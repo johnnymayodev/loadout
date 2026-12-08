@@ -55,6 +55,8 @@ var (
 	keyToggle    = key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "toggle"))
 	keyAll       = key.NewBinding(key.WithKeys("a", "A"), key.WithHelp("a", "select all"))
 	keyNone      = key.NewBinding(key.WithKeys("n", "N"), key.WithHelp("n", "select none"))
+	keyRow       = key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "item to all harnesses"))
+	keyColumn    = key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "all items to harness"))
 	keyReview    = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "review"))
 	keyApply     = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "apply"))
 	keyBack      = key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back"))
@@ -315,6 +317,22 @@ func (m *wizard) updateMatrix(msg tea.KeyPressMsg) {
 		}
 	case key.Matches(msg, keyNone):
 		m.matrixSelected = make(map[string]bool)
+	case key.Matches(msg, keyRow):
+		var cells []MatrixCell
+		for _, h := range matrix.Harnesses {
+			if cell, ok := matrix.Cell(matrix.Skills[m.matrixRow], h.ID); ok {
+				cells = append(cells, cell)
+			}
+		}
+		m.toggleMatrixCells(cells)
+	case key.Matches(msg, keyColumn):
+		var cells []MatrixCell
+		for _, row := range matrix.Skills {
+			if cell, ok := matrix.Cell(row, matrix.Harnesses[m.matrixCol].ID); ok {
+				cells = append(cells, cell)
+			}
+		}
+		m.toggleMatrixCells(cells)
 	case key.Matches(msg, keyReview):
 		m.reviewMatrix()
 	case key.Matches(msg, keyQuit), key.Matches(msg, keyBack):
@@ -338,6 +356,27 @@ func (m *wizard) toggleMatrixCell() {
 		delete(m.matrixSelected, cell.Key())
 	} else {
 		m.matrixSelected[cell.Key()] = true
+	}
+}
+
+// toggleMatrixCells selects every selectable cell, or clears them all when
+// they are all selected already.
+func (m *wizard) toggleMatrixCells(cells []MatrixCell) {
+	all := true
+	for _, cell := range cells {
+		if cell.Selectable() && !m.matrixSelected[cell.Key()] {
+			all = false
+		}
+	}
+	for _, cell := range cells {
+		if !cell.Selectable() {
+			continue
+		}
+		if all {
+			delete(m.matrixSelected, cell.Key())
+		} else {
+			m.matrixSelected[cell.Key()] = true
+		}
 	}
 }
 

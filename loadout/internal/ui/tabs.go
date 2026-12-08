@@ -147,7 +147,7 @@ func (harnessKeys) ShortHelp() []key.Binding {
 func (harnessKeys) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{keyMove, keyMoveCells},
-		{keyToggle, keyAll, keyNone},
+		{keyToggle, keyRow, keyColumn, keyAll, keyNone},
 		{keyReview, keyReset},
 		{keyTabNext, keyTabPrev, keyTabJump},
 		{keyQuitTabs, keyHelp},

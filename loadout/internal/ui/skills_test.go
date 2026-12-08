@@ -150,6 +150,34 @@ func TestMatrixSelectAllSkipsConflictsAndUnavailable(t *testing.T) {
 	}
 }
 
+func TestMatrixRowAndColumnToggle(t *testing.T) {
+	matrix, ctx := testMatrix(t)
+	conflict := matrix.Cells[skill.CellKey("beta", "beta")]
+	conflict.State = harness.Path
+	matrix.Cells[conflict.Key()] = conflict
+
+	m := newMatrixWizard(t, matrix, ctx)
+	m.Update(keyRune('s')) // alpha to every harness
+	if got := m.MatrixSelection(); len(got) != len(matrix.Harnesses) {
+		t.Fatalf("selection = %v, want alpha in every harness", got)
+	}
+	m.Update(keyRune('s')) // all selected already: clear the row
+	if got := m.MatrixSelection(); len(got) != 0 {
+		t.Fatalf("selection = %v, second s should clear the row", got)
+	}
+
+	m.Update(keyRight())
+	m.Update(keyRune('c')) // every item to beta, skipping the conflict
+	got := m.MatrixSelection()
+	if len(got) != 1 || !got[skill.CellKey("alpha", "beta")] {
+		t.Fatalf("selection = %v, want alpha/beta only", got)
+	}
+	m.Update(keyRune('c'))
+	if got := m.MatrixSelection(); len(got) != 0 {
+		t.Fatalf("selection = %v, second c should clear the column", got)
+	}
+}
+
 func TestMatrixReservedManagedCellCanBeDeselected(t *testing.T) {
 	matrix, ctx := testMatrix(t)
 	cell := matrix.Cells[skill.CellKey("alpha", "alpha")]
