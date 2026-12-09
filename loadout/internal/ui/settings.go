@@ -46,11 +46,10 @@ func (settingsKeys) ShortHelp() []key.Binding {
 	return []key.Binding{keyMove, keyEdit, keyTabNext, keyQuitTabs, keyHelp}
 }
 
-func (settingsKeys) FullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{keyMove, keyEdit},
-		{keyTabNext, keyTabPrev, keyTabJump},
-		{keyQuitTabs, keyHelp},
+func (settingsKeys) groups() []helpGroup {
+	return []helpGroup{
+		navigateGroup(helpSettings),
+		actionsGroup(helpEdit),
 	}
 }
 

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"charm.land/bubbles/v2/help"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
@@ -91,11 +90,11 @@ func (m *testWizard) View() tea.View {
 	pad, inner := cardLayout(m.width)
 	t := newTheme(m.dark)
 	subtitle, sections := m.content(t, inner)
-	var keys help.KeyMap = harnessKeys{}
+	var keys shortHelp = harnessKeys{}
 	if m.step == stepReview {
 		keys = reviewKeys{}
 	}
-	return tea.NewView(t.card(pad, inner, subtitle, sections, wrappedHelp(m.help, keys, inner)))
+	return tea.NewView(t.card(pad, inner, subtitle, sections, wrappedHelp(t, m.help, keys, inner)))
 }
 
 func keyRight() tea.KeyPressMsg  { return tea.KeyPressMsg{Code: tea.KeyRight} }
@@ -383,14 +382,14 @@ func TestMatrixHelp(t *testing.T) {
 	matrix, ctx := testMatrix(t)
 	m := newMatrixWizard(t, matrix, ctx)
 	short := viewText(m)
-	for _, want := range []string{"space toggle", "enter review", "q quit", "? more"} {
+	for _, want := range []string{"space toggle", "enter review", "q quit", "? all keys"} {
 		if !strings.Contains(short, want) {
 			t.Errorf("short help missing %q:\n%s", want, short)
 		}
 	}
 	m.Update(keyRune('?'))
 	full := viewText(m)
-	for _, want := range []string{"select all", "select none", "↑/↓", "←/→"} {
+	for _, want := range []string{"Navigate", "Select", "Actions", "space  toggle cell", "s      toggle row", "c      toggle column", "a      select all", "n      select none", "?      close help"} {
 		if !strings.Contains(full, want) {
 			t.Errorf("full help missing %q:\n%s", want, full)
 		}

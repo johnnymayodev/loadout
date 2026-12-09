@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/johnnymayodev/loadout/loadout/internal/catalog"
+	"github.com/johnnymayodev/loadout/loadout/internal/harness"
 )
 
 func testSource(t *testing.T) *catalog.Source {
@@ -390,6 +392,70 @@ func TestCatalogScrolls(t *testing.T) {
 	press(m, keyUp()) // wraps to the last row
 	if !strings.Contains(viewText(m), "of 6") || !strings.Contains(viewText(m), "old") {
 		t.Fatalf("last row not visible:\n%s", viewText(m))
+	}
+}
+
+func TestTabsFitTheTerminal(t *testing.T) {
+	matrix, ctx := tallMatrix(t, 30)
+	// 24 rows fit the short help; the full help needs 30 on the Catalog tab.
+	const width, height, fullHeight = 80, 24, 30
+	for tab, titles := range map[Tab][]string{
+		TabCatalog:   {"Navigate", "Select", "Actions"},
+		TabHarnesses: {"Navigate", "Select", "Actions"},
+		TabSettings:  {"Navigate", "Actions"},
+	} {
+		m := newTestTabs(t, &tabsRecorder{}, WizardFlow{Ctx: ctx, Matrix: matrix})
+		m.src.Label = "local:/src" // a temp dir path is wider than the card
+		m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+		press(m, keyRune(rune('1'+tab)))
+		assertFits(t, tabNames[tab]+" short help", viewText(m), width, height)
+		if tab != TabSettings {
+			press(m, keySpace(), keyTab()) // a pending change blocks the switch
+			assertFits(t, tabNames[tab]+" with a status line", viewText(m), width, height)
+			press(m, keyRune('r'))
+		}
+		m.Update(tea.WindowSizeMsg{Width: width, Height: fullHeight})
+		press(m, keyRune('?'))
+		view := viewText(m)
+		assertFits(t, tabNames[tab]+" full help", view, width, fullHeight)
+		for _, title := range titles {
+			if !strings.Contains(view, title) {
+				t.Errorf("%s full help missing %q:\n%s", tabNames[tab], title, view)
+			}
+		}
+	}
+}
+
+// tallMatrix is testMatrix with n skills, enough to scroll.
+func tallMatrix(t *testing.T, n int) (*SkillsMatrix, harness.Context) {
+	t.Helper()
+	matrix, ctx := testMatrix(t)
+	base := matrix.Cells[MatrixCell{Skill: "alpha", HarnessID: matrix.Harnesses[0].ID}.Key()]
+	for i := len(matrix.Skills); i < n; i++ {
+		skill := fmt.Sprintf("skill-%02d", i)
+		matrix.Skills = append(matrix.Skills, skill)
+		for _, h := range matrix.Harnesses {
+			cell := base
+			cell.Skill, cell.HarnessID, cell.HarnessName = skill, h.ID, h.Name
+			matrix.Cells[cell.Key()] = cell
+		}
+	}
+	return matrix, ctx
+}
+
+// assertFits fails when a view is taller or wider than the terminal.
+func assertFits(t *testing.T, name, view string, width, height int) {
+	t.Helper()
+	lines := strings.Split(strings.TrimRight(view, "\n"), "\n")
+	if len(lines) > height {
+		t.Errorf("%s: %d lines, terminal has %d:\n%s", name, len(lines), height, view)
+		return
+	}
+	for _, line := range lines {
+		if w := cellWidth(line); w > width {
+			t.Errorf("%s: a line is %d columns wide, terminal has %d:\n%s", name, w, width, view)
+			return
+		}
 	}
 }
 

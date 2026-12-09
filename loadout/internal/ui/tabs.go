@@ -10,6 +10,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/johnnymayodev/loadout/loadout/internal/catalog"
 )
@@ -112,14 +113,47 @@ func RunTabs(flow TabsFlow, input io.Reader) (TabsResult, error) {
 // Tab-level key bindings.
 var (
 	keyTabNext   = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next"))
-	keyTabPrev   = key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous"))
-	keyTabJump   = key.NewBinding(key.WithKeys("1", "2", "3"), key.WithHelp("1-3", "jump"))
+	keyTabPrev   = key.NewBinding(key.WithKeys("shift+tab"))
+	keyTabJump   = key.NewBinding(key.WithKeys("1", "2", "3"))
 	keyQuitTabs  = key.NewBinding(key.WithKeys("q", "esc", "ctrl+c"), key.WithHelp("q", "quit"))
 	keyReset     = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "reset"))
 	keyUpdate    = key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "update"))
 	keyUpdateAll = key.NewBinding(key.WithKeys("U"), key.WithHelp("U", "update all"))
 	keyAnyBack   = key.NewBinding(key.WithKeys("any"), key.WithHelp("any key", "back"))
 )
+
+// Help-only bindings for the tabs' full help: wording that reads under a
+// group title. They never match a key; the bindings above do.
+var (
+	helpItems     = key.NewBinding(key.WithHelp("↑/↓", "items"))
+	helpHarnesses = key.NewBinding(key.WithHelp("←/→", "harnesses"))
+	helpSettings  = key.NewBinding(key.WithHelp("↑/↓", "settings"))
+	helpCell      = key.NewBinding(key.WithHelp("space", "toggle cell"))
+	helpRow       = key.NewBinding(key.WithHelp("s", "toggle row"))
+	helpColumn    = key.NewBinding(key.WithHelp("c", "toggle column"))
+	helpCatalog   = key.NewBinding(key.WithHelp("space", "download or delete"))
+	helpEdit      = key.NewBinding(key.WithHelp("enter", "edit setting"))
+	helpTabNext   = key.NewBinding(key.WithHelp("tab", "next tab"))
+	helpTabPrev   = key.NewBinding(key.WithHelp("shift+tab", "previous tab"))
+	helpTabJump   = key.NewBinding(key.WithHelp("1-3", "jump to tab"))
+	helpClose     = key.NewBinding(key.WithHelp("?", "close help"))
+)
+
+// helpGroup is one titled column of a tab's full help.
+type helpGroup struct {
+	title string
+	keys  []key.Binding
+}
+
+// navigateGroup is a tab's movement keys followed by the tab switches.
+func navigateGroup(move ...key.Binding) helpGroup {
+	return helpGroup{"Navigate", append(move, helpTabNext, helpTabPrev, helpTabJump)}
+}
+
+// actionsGroup is a tab's own action keys followed by quit and help.
+func actionsGroup(actions ...key.Binding) helpGroup {
+	return helpGroup{"Actions", append(actions, keyQuitTabs, helpClose)}
+}
 
 // catalogKeys is the Catalog tab's help layout.
 type catalogKeys struct{}
@@ -128,12 +162,11 @@ func (catalogKeys) ShortHelp() []key.Binding {
 	return []key.Binding{keyMove, keyToggle, keyUpdate, keyUpdateAll, keyReview, keyTabNext, keyQuitTabs, keyHelp}
 }
 
-func (catalogKeys) FullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{keyMove, keyToggle, keyUpdate, keyUpdateAll},
-		{keyReview, keyReset},
-		{keyTabNext, keyTabPrev, keyTabJump},
-		{keyQuitTabs, keyHelp},
+func (catalogKeys) groups() []helpGroup {
+	return []helpGroup{
+		navigateGroup(helpItems),
+		{"Select", []key.Binding{helpCatalog, keyUpdate, keyUpdateAll}},
+		actionsGroup(keyReview, keyReset),
 	}
 }
 
@@ -144,13 +177,11 @@ func (harnessKeys) ShortHelp() []key.Binding {
 	return []key.Binding{keyMove, keyMoveCells, keyToggle, keyReview, keyTabNext, keyQuitTabs, keyHelp}
 }
 
-func (harnessKeys) FullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{keyMove, keyMoveCells},
-		{keyToggle, keyRow, keyColumn, keyAll, keyNone},
-		{keyReview, keyReset},
-		{keyTabNext, keyTabPrev, keyTabJump},
-		{keyQuitTabs, keyHelp},
+func (harnessKeys) groups() []helpGroup {
+	return []helpGroup{
+		navigateGroup(helpItems, helpHarnesses),
+		{"Select", []key.Binding{helpCell, helpRow, helpColumn, keyAll, keyNone}},
+		actionsGroup(keyReview, keyReset),
 	}
 }
 
@@ -621,7 +652,7 @@ func (m *tabsModel) View() tea.View {
 	var (
 		subtitle string
 		sections []string
-		keys     help.KeyMap
+		keys     shortHelp
 		hm       = m.help
 	)
 	switch {
@@ -649,6 +680,12 @@ func (m *tabsModel) View() tea.View {
 			keys = editKeys{}
 		}
 	default:
+		if m.harness.step != stepReview {
+			// The matrix's fixed count covers a one-line help and leaves out
+			// the card's two margin lines; the tabs add the tab bar and the
+			// blank line above it.
+			m.harness.extraLines = 4 + helpLines(t, m.harness.help, harnessKeys{}, inner) - 1 + m.statusLines()
+		}
 		subtitle, sections = m.harness.content(t, inner)
 		hm = m.harness.help
 		keys = harnessKeys{}
@@ -659,17 +696,21 @@ func (m *tabsModel) View() tea.View {
 	if m.status != "" {
 		sections = append(sections, "", t.accent.Width(inner).Render(m.status))
 	}
-	v := tea.NewView(t.tabCard(pad, inner, m.tabBar(t), subtitle, sections, wrappedHelp(hm, keys, inner)))
+	v := tea.NewView(t.tabCard(pad, inner, m.tabBar(t), subtitle, sections, wrappedHelp(t, hm, keys, inner)))
 	v.AltScreen = true
 	return v
 }
 
 // wrappedHelp renders the short help across as many lines as it needs, so
-// no key is cut off; the full help ("?") renders as usual.
-func wrappedHelp(model help.Model, keys help.KeyMap, inner int) string {
+// no key is cut off. The full help ("?") renders a tab's titled groups, or
+// the help model's columns for the other screens.
+func wrappedHelp(t theme, model help.Model, keys shortHelp, inner int) string {
 	if model.ShowAll {
+		if g, ok := keys.(groupedKeys); ok {
+			return groupedHelp(t, model.Styles, g.groups(), inner)
+		}
 		model.SetWidth(inner)
-		return model.View(keys)
+		return model.View(keys.(help.KeyMap))
 	}
 	styles := model.Styles
 	sep := styles.ShortSeparator.Render(model.ShortSeparator)
@@ -693,6 +734,96 @@ func wrappedHelp(model help.Model, keys help.KeyMap, inner int) string {
 		}
 	}
 	return strings.Join(append(lines, line), "\n")
+}
+
+// helpExtra is how many more lines the shown help takes than the short help
+// the tabs' fixed row counts assume, so the open full help never pushes the
+// card past the bottom of the terminal.
+func helpExtra(t theme, model help.Model, keys shortHelp, inner int) int {
+	if !model.ShowAll {
+		return 0
+	}
+	short := model
+	short.ShowAll = false
+	return max(0, helpLines(t, model, keys, inner)-helpLines(t, short, keys, inner))
+}
+
+// helpLines is how many lines the shown help takes.
+func helpLines(t theme, model help.Model, keys shortHelp, inner int) int {
+	return strings.Count(wrappedHelp(t, model, keys, inner), "\n") + 1
+}
+
+// statusLines is how many lines the status adds under a tab: a blank line
+// and the status itself.
+func (m *tabsModel) statusLines() int {
+	if m.status == "" {
+		return 0
+	}
+	return 2
+}
+
+// shortHelp is any help layout; groupedKeys is a tab's, whose full help
+// renders as titled groups.
+type (
+	shortHelp   interface{ ShortHelp() []key.Binding }
+	groupedKeys interface{ groups() []helpGroup }
+)
+
+// Full-help spacing: between a key and its action, and between groups.
+const (
+	helpKeyGap   = 2
+	helpGroupGap = 4
+)
+
+// groupedHelp lays the groups out left to right as titled columns, starting
+// a new row, after a blank line, when the next group would not fit inner.
+func groupedHelp(t theme, styles help.Styles, groups []helpGroup, inner int) string {
+	var rows [][]string
+	var row []string
+	width := 0
+	for _, g := range groups {
+		col := renderHelpGroup(t, styles, g)
+		w := lipgloss.Width(col)
+		if len(row) > 0 && width+helpGroupGap+w > inner {
+			rows = append(rows, row)
+			row, width = nil, 0
+		}
+		if len(row) > 0 {
+			width += helpGroupGap
+		}
+		row = append(row, col)
+		width += w
+	}
+	rows = append(rows, row)
+
+	parts := make([]string, len(rows))
+	for i, cols := range rows {
+		gap := strings.Repeat(" ", helpGroupGap)
+		joined := make([]string, 0, 2*len(cols))
+		for j, col := range cols {
+			if j > 0 {
+				joined = append(joined, gap)
+			}
+			joined = append(joined, col)
+		}
+		parts[i] = lipgloss.JoinHorizontal(lipgloss.Top, joined...)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// renderHelpGroup renders one group: its title, then each key padded to the
+// group's widest key and followed by its action.
+func renderHelpGroup(t theme, styles help.Styles, g helpGroup) string {
+	keyWidth := 0
+	for _, b := range g.keys {
+		keyWidth = max(keyWidth, cellWidth(b.Help().Key))
+	}
+	lines := []string{t.accent.Bold(true).Render(g.title)}
+	for _, b := range g.keys {
+		k := padRight(styles.FullKey.Render(b.Help().Key), keyWidth+helpKeyGap)
+		lines = append(lines, k+styles.FullDesc.Render(b.Help().Desc))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // tabBar renders the tab names with the active one bracketed.
@@ -736,7 +867,7 @@ func (m *tabsModel) catalogSections(t theme, inner int) []string {
 	}
 
 	lines, cursorLine, itemLine := m.catalogLines(t, inner)
-	fixed := 20 + len(sections) - 1
+	fixed := 20 + len(sections) - 1 + helpExtra(t, m.help, catalogKeys{}, inner) + m.statusLines()
 	visible := m.height - fixed
 	if m.height <= 0 {
 		visible = 24 - fixed

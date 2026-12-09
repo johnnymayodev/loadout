@@ -124,16 +124,16 @@ func applyInputStyles(input *textinput.Model, dark bool) {
 	input.SetStyles(styles)
 }
 
-// applyHelpStyles paints the key help: keys bold, descriptions and the
-// separators faint.
+// applyHelpStyles paints the key help: keys bold, descriptions in the
+// terminal's own foreground, and the separators faint.
 func applyHelpStyles(model *help.Model, dark bool) {
 	t := newTheme(dark)
 	styles := help.DefaultStyles(dark)
 	styles.ShortKey = t.bold
-	styles.ShortDesc = t.faint
+	styles.ShortDesc = lipgloss.NewStyle()
 	styles.ShortSeparator = t.faint
 	styles.FullKey = t.bold
-	styles.FullDesc = t.faint
+	styles.FullDesc = lipgloss.NewStyle()
 	styles.FullSeparator = t.faint
 	styles.Ellipsis = t.faint
 	model.Styles = styles
