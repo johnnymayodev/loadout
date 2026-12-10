@@ -1,0 +1,5 @@
+interface:
+  display_name: "Workflow"
+  short_description: "Recommend the skills and prompts to build a feature"
+policy:
+  allow_implicit_invocation: false
