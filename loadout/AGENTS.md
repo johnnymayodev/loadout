@@ -311,12 +311,12 @@ Release procedure:
 6. Wait for the Release workflow to finish and confirm the GitHub release
    contains all four `loadout-<target>` binaries, their
    `checksums-<target>.txt` files, and the tagged `run.sh`.
-7. The `commit-binaries` job opens `chore(loadout): commit vX.Y.Z
-   binaries`, which replaces `bin/` with the published binaries and one
-   `bin/checksums.txt`. It is opened with `GITHUB_TOKEN`, so CI does not run
-   on it: run the CI workflow on its branch by hand (Actions → CI → Run
-   workflow), then merge it. The repository must allow GitHub Actions to
-   create pull requests.
+7. Download the four published `loadout-<target>` binaries and their
+   `checksums-<target>.txt` files from the `vX.Y.Z` GitHub release, verify
+   their SHA-256 checksums, replace `bin/` with them and one combined
+   `bin/checksums.txt`, and open `chore(loadout): commit vX.Y.Z binaries` from
+   `chore/loadout-vX.Y.Z-binaries`. Wait for CI (including
+   `committed-binaries`) to pass, then merge it into `main`.
 
 The `validate` job runs the CI checks and enforces that the pushed tag is a
 semantic version matching `v` + `run.sh`'s `version=`, strictly newer than the
@@ -331,7 +331,8 @@ published as prereleases automatically; `v1.0.0` and later are normal releases.
 
 The bootstrap does not work for a new version until that version's release
 assets exist, so do not bump `run.sh` on `main` and leave the tag unpublished.
-Never add or edit files in `bin/` by hand; only the release PR changes them.
+Never build or edit files in `bin/` by hand; only copy verified assets from the
+published GitHub release in the binaries PR.
 CI's `committed-binaries` job checks that `bin/` holds exactly the four
 binaries, executable, matching `bin/checksums.txt` (it passes while `bin/`
 does not exist). `.gitattributes` marks them binary and generated.

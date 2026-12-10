@@ -19,7 +19,7 @@ README.md                        human overview, setup, and credits
 AGENTS.global.md                 the global instructions (content, not instructions for you)
 skills/<group>/<name>/SKILL.md   skills grouped by folder (global, languages, systems, services)
 loadout/                         Go CLI/TUI that downloads the items and symlinks them into harnesses
-loadout/bin/                     release binaries and checksums.txt, committed by the release workflow
+loadout/bin/                     release binaries and checksums.txt, copied from the published release
 .github/                         CI and release workflows for loadout
 .agents/skills/release/          project-only skill that runs a loadout release
 .claude/skills/release           symlink to it, for Claude Code
@@ -85,9 +85,9 @@ Releases are tag-driven from `main`. A `vX.Y.Z` tag releases `loadout` and
 must match `version=` in `loadout/run.sh`. See the release procedure in
 `loadout/AGENTS.md`.
 
-Never edit `loadout/bin/` by hand. After each release, the release workflow
-opens a PR that replaces the binaries and `checksums.txt`; CI checks that they
-match.
+Never build or edit `loadout/bin/` by hand. After each release, the release
+skill downloads the verified assets from the published GitHub release and opens
+a PR that replaces the binaries and `checksums.txt`; CI checks that they match.
 
 ## Documentation
 

@@ -108,16 +108,50 @@ job. Leave the pushed tag and any draft release alone. Then check that
 
 ## 6. Binaries PR
 
-The workflow opens `chore(loadout): commit vX.Y.Z binaries` from
-`chore/loadout-vX.Y.Z-binaries`. CI doesn't run on that PR by itself, so
-start it on the branch:
+Download the verified binaries from the published `vX.Y.Z` GitHub release into
+`loadout/bin/` on a `chore/loadout-vX.Y.Z-binaries` branch from `main`, and open
+the PR under your GitHub account so CI runs automatically without needing
+maintainer approval:
 
 ```sh
-gh workflow run ci.yml --ref chore/loadout-vX.Y.Z-binaries
+git switch main && git pull --ff-only origin main
+git switch -c chore/loadout-vX.Y.Z-binaries
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+gh release download vX.Y.Z -D "$tmp" \
+  -p 'loadout-*' -p 'checksums-*.txt'
+
+mkdir -p loadout/bin
+: > loadout/bin/checksums.txt
+if command -v sha256sum >/dev/null 2>&1; then
+  verify() { sha256sum --strict -c "$1"; }
+else
+  verify() { shasum -a 256 --strict -c "$1"; }
+fi
+for target in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
+  (cd "$tmp" && verify "checksums-$target.txt")
+  cp "$tmp/loadout-$target" loadout/bin/
+  chmod 0755 "loadout/bin/loadout-$target"
+  cat "$tmp/checksums-$target.txt" >> loadout/bin/checksums.txt
+done
+(cd loadout/bin && verify checksums.txt)
+
+git add loadout/bin
+git commit -m "chore(loadout): commit vX.Y.Z binaries"
+git push -u origin chore/loadout-vX.Y.Z-binaries
 ```
 
-Wait for that CI run to pass, including the `committed-binaries` job. Then
-merge the PR the same way as in step 3. Never edit `loadout/bin/` yourself.
+Open a real PR (not a draft) to `main` titled
+`chore(loadout): commit vX.Y.Z binaries`, noting that it commits the published
+`vX.Y.Z` release binaries and `bin/checksums.txt` so checkouts run `loadout`
+with no Go install and no network.
+
+Wait for every CI check to pass (including `committed-binaries`). Use the
+harness's PR-watching tool if it has one; otherwise run
+`gh pr checks <n> --watch`. Then merge the PR the same way as in step 3.
+Never build or edit `loadout/bin/` by hand — only copy verified assets from the
+published GitHub release.
 
 ## 7. Report
 
