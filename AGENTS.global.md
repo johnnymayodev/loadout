@@ -8,22 +8,23 @@
 - Always respect the standards and conventions that already exist in a codebase; they take precedence over these defaults.
 - User specific instructions override all of these.
 - When running inside T3 Code, prefer T3's tools over harness-native equivalents when T3 provides them; for browser work use T3's `preview_*` tools, not OpenCode's built-in `browser.*` namespace or Browser skill.
+- Keep real project-local agent files (such as skills) in `.agents/`. For harnesses that use their own folder (for example `.claude/`), place symlinks there pointing into `.agents/`.
 
 ## Branch policy
 
-- Work on the branch that is currently checked out. Create or switch branches only when the user asks or when opening a pull request requires it.
+- You may create a branch for your work when appropriate (for example when working from `main` or when a skill or task calls for it). Follow the repository's existing branch naming convention; if none exists or the project is new, use `<type>/<short-slug>` (for example `feat/transfer-speed-limit`).
 - `main` is the only static branch. Commit directly to it only when the user approves or tells you to commit while on `main`; otherwise changes reach `main` through pull requests.
 - Releases come from tagged commits on `main`; never create release branches or release from untagged commits.
 - Pushing a version tag (for example `v1.4.0`) to trigger a release is allowed when the tag points at a commit already on `main`.
 
 ## Commit and push preferences
 
-- Commit only when the user asks; otherwise leave changes uncommitted. Commit to the current branch; if it is `main`, ask for approval first unless the user has already told you to commit there.
+- You may commit changes on a non-`main` branch when a task or skill calls for it; if the current branch is `main`, create a branch first or ask for approval before committing directly to `main`.
 - Never push automatically. A request to commit does not authorize a push; a request to open a pull request includes pushing the branch.
 - Do not push directly to `main` or merge into `main` yourself; apart from user-approved commits on `main`, changes reach `main` through pull requests. Exception: version tags may be pushed to trigger releases once their commit is on `main`.
 - Keep commits small and limited to changes relevant to the request. Check the working tree and staged diff, stage specific files, and leave unrelated work untouched.
 - Do not automatically commit when relevant checks fail or cannot run. Report the blocker and ask how to proceed. Never weaken tests or bypass hooks to make checks pass.
-- Use a clear, descriptive commit subject and follow the repository's subject/body convention. Do not add `Co-authored-by` or other attribution trailers.
+- Follow the repository's existing commit message convention; if none exists or the project is new, use conventional commits (for example `fix(server): parse CLI version in update preflight`). Never add AI models, agents, or providers as `Co-authored-by` or in other attribution trailers (real human co-authors are fine when applicable).
 - Do not force-push or rewrite/rebase history.
 - When pushing, push only the intended changes to the appropriate remote and branch. Ask first if the destination or scope is unclear, and report where the push went.
 
@@ -32,7 +33,7 @@
 - Open a PR only when the user asks; the rules in this section apply when they do.
 - Make sure titles follow conventions from the repo. They should be simple and easy to understand. Conventional commit styles and projects that use them. If none then follow this style: 'fix(server): parse CLI version in update preflight'
 - PR description should aim for simplicity. Open with a minimal, clear description of the problem. Follow up with how you solved it.
-- Do not add any co authoring or mentions of models used.
+- Never add AI models, agents, or providers as co-authors or mention models used (real human co-authors are fine when applicable).
 - **Open a real PR, not a draft.** 
 - **While the branch is local and unpushed, rebase it onto the base branch (usually `main`) before opening.** Once a branch is pushed, do not force-push; merge or rebase the base in and ask before rewriting published history.
 
