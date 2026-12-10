@@ -54,7 +54,7 @@ Size the feature first, because size picks the route:
    - `/full-send`: the same, and also merges. Only when the user won't be watching.
    - By hand: `/review-loop` for review, `/pull-requesting` to open the PR, `/babysit-pr` to watch
      it through CI.
-   - `/council` adds a multi-model review for risky changes.
+   - `/council` adds a three-delegate review for risky changes.
 7. **Clean up**: `/prune-branches` once the PRs are merged.
 
 ### Context

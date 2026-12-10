@@ -5,14 +5,13 @@ description: Use when the user says "review loop".
 
 # review-loop
 
-This is a workflow for making your code changes more correct before (or sometimes after) filing a pull request. tl;dr - use the model/harness below to review your code in a loop.
+This is a workflow for making your code changes more correct before (or sometimes after) filing a pull request. tl;dr - use the session's current harness and model to review your code in a loop.
 
 Make the most minimal possible changes to appease the reviewers. Be careful of scope creep and don't be scared to push back.
 
 ## Configuration
 
-harness: OpenCode
-model: DeepSeek V4.1 Flash
+Use the harness and model currently active in this session, unless the user specifies another.
 
 ## Budget
 
@@ -75,10 +74,6 @@ Start one only if budget remains and a blocker or should is open, behavior code 
 
 Agreed: APPROVE on the current behavior diff, no blocker or should open, no concern of your own. Stuck: an item stays disputed after two replies, or budget ends. Show both sides in 2-3 lines each. The user decides. Budget end is not approval.
 
-Do not push during the loop. Push after agreement only if the user asked to push, ship, or update the PR. If you push to a PR, add above the model blurb:
-
-`Reviewed with review-loop: <N> rounds with <model>. Agent reviewer verdict: approved`.
-
-Add `on <effort>` only if verified.
+Do not push during the loop. Push after agreement only if the user asked to push, ship, or update the PR.
 
 Report: rounds, model, what the agent reviewer changed, diff size before/after, fixed and declined findings with reasons, usage if exposed (else say not), pushed or not.
