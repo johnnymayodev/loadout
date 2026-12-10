@@ -117,6 +117,7 @@ var (
 	keyTabJump   = key.NewBinding(key.WithKeys("1", "2", "3"))
 	keyQuitTabs  = key.NewBinding(key.WithKeys("q", "esc", "ctrl+c"), key.WithHelp("q", "quit"))
 	keyReset     = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "reset"))
+	keyGroup     = key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "toggle group"))
 	keyUpdate    = key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "update"))
 	keyUpdateAll = key.NewBinding(key.WithKeys("U"), key.WithHelp("U", "update all"))
 	keyAnyBack   = key.NewBinding(key.WithKeys("any"), key.WithHelp("any key", "back"))
@@ -165,7 +166,7 @@ func (catalogKeys) ShortHelp() []key.Binding {
 func (catalogKeys) groups() []helpGroup {
 	return []helpGroup{
 		navigateGroup(helpItems),
-		{"Select", []key.Binding{helpCatalog, keyUpdate, keyUpdateAll}},
+		{"Select", []key.Binding{helpCatalog, keyGroup, keyAll, keyNone, keyUpdate, keyUpdateAll}},
 		actionsGroup(keyReview, keyReset),
 	}
 }
@@ -462,6 +463,12 @@ func (m *tabsModel) updateCatalog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case !m.selectable():
 	case key.Matches(msg, keyToggle):
 		m.toggle(m.entries[m.cursor])
+	case key.Matches(msg, keyGroup):
+		m.toggleGroup(m.entries[m.cursor].Group)
+	case key.Matches(msg, keyAll):
+		m.selectEntries(m.entries)
+	case key.Matches(msg, keyNone):
+		m.deselectEntries(m.entries)
 	case key.Matches(msg, keyUpdate):
 		e := m.entries[m.cursor]
 		switch m.marks[e.ID] {
@@ -497,6 +504,64 @@ func (m *tabsModel) toggle(e CatalogEntry) {
 		delete(m.marks, e.ID)
 	case m.src != nil && e.Unavailable == "":
 		m.marks[e.ID] = markInstall
+	}
+}
+
+func (m *tabsModel) entrySelectable(e CatalogEntry) bool {
+	return e.Installed || (m.src != nil && e.Unavailable == "")
+}
+
+func (m *tabsModel) entrySelected(e CatalogEntry) bool {
+	if e.Installed {
+		return m.marks[e.ID] != markDelete
+	}
+	return m.marks[e.ID] == markInstall
+}
+
+func (m *tabsModel) selectEntries(entries []CatalogEntry) {
+	for _, e := range entries {
+		switch {
+		case e.Installed && m.marks[e.ID] == markDelete:
+			delete(m.marks, e.ID)
+		case !e.Installed && m.src != nil && e.Unavailable == "":
+			m.marks[e.ID] = markInstall
+		}
+	}
+}
+
+func (m *tabsModel) deselectEntries(entries []CatalogEntry) {
+	for _, e := range entries {
+		switch {
+		case e.Installed:
+			m.marks[e.ID] = markDelete
+		case m.marks[e.ID] == markInstall:
+			delete(m.marks, e.ID)
+		}
+	}
+}
+
+func (m *tabsModel) toggleGroup(group string) {
+	var groupEntries []CatalogEntry
+	selectable, selected := 0, 0
+	for _, e := range m.entries {
+		if e.Group != group {
+			continue
+		}
+		groupEntries = append(groupEntries, e)
+		if m.entrySelectable(e) {
+			selectable++
+			if m.entrySelected(e) {
+				selected++
+			}
+		}
+	}
+	if selectable == 0 {
+		return
+	}
+	if selected == selectable {
+		m.deselectEntries(groupEntries)
+	} else {
+		m.selectEntries(groupEntries)
 	}
 }
 
