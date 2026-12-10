@@ -172,7 +172,7 @@ screen that shows the exact plan before anything happens.
 | Screen     | Keys                                                                                   |
 | ---------- | -------------------------------------------------------------------------------------- |
 | Any tab    | `tab`/`shift+tab` or `1`-`3` switch tabs, `q` quit, `?` all keys                       |
-| Catalog    | `↑`/`↓` move, `space` download or delete, `u` update, `U` update all, `r` reset, `enter` review |
+| Catalog    | `↑`/`↓` move, `space` download or delete, `g` toggle group, `a` select all, `n` select none, `u` update, `U` update all, `r` reset, `enter` review |
 | Harnesses  | `↑`/`↓` items, `←`/`→` harnesses, `space` toggle, `s` toggle row (item in every harness), `c` toggle column (every item in harness), `a` select all, `n` select none, `r` reset, `enter` review |
 | Settings   | `↑`/`↓` move, `enter` edit; while editing, `enter` review and `esc` cancel             |
 | Review     | `enter` apply, `esc` back, `pgup`/`pgdown` scroll, `ctrl+c` cancel                     |

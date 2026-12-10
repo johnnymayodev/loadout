@@ -636,6 +636,97 @@ func TestCatalogDownload(t *testing.T) {
 	}
 }
 
+func TestCatalogBulkToggle(t *testing.T) {
+	requirePython(t)
+	home := t.TempDir()
+	src := checkout(t, home)
+	if err := os.WriteFile(filepath.Join(src, "AGENTS.global.md"), []byte("# rules\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{
+		filepath.Join("skills", "global", "alpha"),
+		filepath.Join("skills", "global", "beta"),
+		filepath.Join("skills", "go", "lint"),
+	} {
+		dir := filepath.Join(src, rel)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("# "+filepath.Base(rel)+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Phase 1: focus the global group (j), toggle the group (g), review & apply.
+	phase1 := runTUI(t, tuiSpec{
+		home: home,
+		args: []string{"--source", src},
+		steps: []tuiStep{
+			{wait: "[ ] AGENTS.global.md", send: "jg\r"},
+			{wait: "Apply this plan?", send: "\r"},
+			{wait: "Applied.", send: "x"},
+			{wait: catalogSubtitle, send: "q"},
+		},
+	})
+	if phase1.exitCode != 0 {
+		t.Fatalf("phase 1 exit code = %d, want 0\n--- output ---\n%s", phase1.exitCode, phase1.output)
+	}
+	storeDir := filepath.Join(home, ".loadout")
+	for _, installed := range []string{
+		filepath.Join(storeDir, "skills", "global", "alpha", "SKILL.md"),
+		filepath.Join(storeDir, "skills", "global", "beta", "SKILL.md"),
+	} {
+		if _, err := os.Stat(installed); err != nil {
+			t.Errorf("after g: expected %s to be installed: %v", installed, err)
+		}
+	}
+	for _, absent := range []string{
+		filepath.Join(storeDir, "AGENTS.global.md"),
+		filepath.Join(storeDir, "skills", "go", "lint", "SKILL.md"),
+	} {
+		if _, err := os.Stat(absent); err == nil {
+			t.Errorf("after g: %s should not be installed", absent)
+		}
+	}
+
+	// Phase 2 & 3: select all remaining items (a), apply, return (x),
+	// deselect all (n), apply, return (x), and quit (q).
+	phase2 := runTUI(t, tuiSpec{
+		home: home,
+		args: []string{"--source", src},
+		steps: []tuiStep{
+			{wait: "[ ] AGENTS.global.md", send: "a\r"},
+			{wait: "Apply this plan?", send: "\r"},
+			{wait: "Applied.", send: "x"},
+			{wait: "[x] AGENTS.global.md", send: "n\r"},
+			{wait: "Apply this plan?", send: "\r"},
+			{wait: "Applied.", send: "x"},
+			{wait: "[ ] AGENTS.global.md", send: "q"},
+		},
+	})
+	if phase2.exitCode != 0 {
+		t.Fatalf("phase 2 exit code = %d, want 0\n--- output ---\n%s", phase2.exitCode, phase2.output)
+	}
+	phase2.assertContains(t,
+		"installed ~/.loadout/AGENTS.global.md",
+		"installed ~/.loadout/skills/go/lint",
+		"deleted ~/.loadout/AGENTS.global.md",
+		"deleted ~/.loadout/skills/global/alpha",
+		"deleted ~/.loadout/skills/global/beta",
+		"deleted ~/.loadout/skills/go/lint",
+	)
+	for _, removed := range []string{
+		filepath.Join(storeDir, "AGENTS.global.md"),
+		filepath.Join(storeDir, "skills", "global", "alpha"),
+		filepath.Join(storeDir, "skills", "global", "beta"),
+		filepath.Join(storeDir, "skills", "go", "lint"),
+	} {
+		if _, err := os.Stat(removed); err == nil {
+			t.Errorf("after n: %s should be removed from store", removed)
+		}
+	}
+}
+
 func TestTabSwitching(t *testing.T) {
 	requirePython(t)
 	home := t.TempDir()

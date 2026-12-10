@@ -171,6 +171,152 @@ func TestCatalogRowsAndMarks(t *testing.T) {
 	}
 }
 
+func assertMarks(t *testing.T, got, want map[string]mark) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("marks = %v, want %v", got, want)
+	}
+	for id, mk := range want {
+		if got[id] != mk {
+			t.Errorf("mark %s = %v, want %v", id, got[id], mk)
+		}
+	}
+}
+
+func TestCatalogBulkSelection(t *testing.T) {
+	t.Run("all and none", func(t *testing.T) {
+		m := newTestTabs(t, &tabsRecorder{}, WizardFlow{})
+		// Add an installed+Unavailable entry to confirm deselect marks it for delete.
+		m.entries = append(m.entries, CatalogEntry{
+			ID: "skills/go/conflict", Name: "conflict", Group: "go", Installed: true, Unavailable: "duplicate",
+		})
+		// Seed a delete and an update before pressing 'a'.
+		m.marks["skills/global/architect"] = markDelete
+		m.marks["skills/global/why"] = markUpdate
+
+		press(m, keyRune('a'))
+		assertMarks(t, m.marks, map[string]mark{
+			"skills/global/council": markInstall,
+			"skills/global/why":     markUpdate,
+		})
+
+		// 'n' deselects every installed item (including update, NotInSource,
+		// LocalEdits, installed+Unavailable) and clears markInstall.
+		press(m, keyRune('n'))
+		assertMarks(t, m.marks, map[string]mark{
+			"instructions":            markDelete,
+			"skills/global/architect": markDelete,
+			"skills/global/why":       markDelete,
+			"skills/go/old":           markDelete,
+			"skills/go/conflict":      markDelete,
+		})
+
+		// Uppercase 'A' and 'N' match too.
+		press(m, keyRune('A'))
+		assertMarks(t, m.marks, map[string]mark{
+			"skills/global/council": markInstall,
+		})
+		press(m, keyRune('N'))
+		assertMarks(t, m.marks, map[string]mark{
+			"instructions":            markDelete,
+			"skills/global/architect": markDelete,
+			"skills/global/why":       markDelete,
+			"skills/go/old":           markDelete,
+			"skills/go/conflict":      markDelete,
+		})
+	})
+
+	t.Run("toggle group", func(t *testing.T) {
+		m := newTestTabs(t, &tabsRecorder{}, WizardFlow{})
+		m.entries = append(m.entries, CatalogEntry{
+			ID: "skills/blocked/dup", Name: "dup", Group: "blocked", Unavailable: "duplicate",
+		})
+
+		// Focus global (partially selected: architect & why installed, council not).
+		m.marks["skills/global/why"] = markUpdate
+		m.cursor = 1 // skills/global/architect
+		press(m, keyRune('g'))
+		assertMarks(t, m.marks, map[string]mark{
+			"skills/global/council": markInstall,
+			"skills/global/why":     markUpdate,
+		})
+
+		// Pressing g again deselects the whole global group without touching others.
+		press(m, keyRune('g'))
+		assertMarks(t, m.marks, map[string]mark{
+			"skills/global/architect": markDelete,
+			"skills/global/why":       markDelete,
+		})
+
+		// Pressing g on single-item group "instructions" toggles it independently.
+		m.cursor = 0
+		press(m, keyRune('g'))
+		if m.marks["instructions"] != markDelete {
+			t.Fatalf("g on instructions = %v, want markDelete", m.marks)
+		}
+		press(m, keyRune('g'))
+		if _, ok := m.marks["instructions"]; ok {
+			t.Fatalf("second g on instructions left mark: %v", m.marks)
+		}
+
+		// Pressing g on a group with only uninstalled+Unavailable items is a no-op.
+		before := len(m.marks)
+		m.cursor = len(m.entries) - 1
+		press(m, keyRune('g'))
+		if len(m.marks) != before {
+			t.Fatalf("g on unselectable group changed marks: %v", m.marks)
+		}
+	})
+
+	t.Run("guards and empty", func(t *testing.T) {
+		// Loading state ignores g, a, n.
+		m := newTabs(TabsFlow{
+			Catalog: CatalogFlow{
+				Where: "me/agents@main",
+				Fetch: func() (*catalog.Source, error) { return testSource(t), nil },
+			},
+			Entries: testEntries(),
+		})
+		press(m, keyRune('g'), keyRune('a'), keyRune('n'))
+		if len(m.marks) != 0 {
+			t.Fatalf("bulk keys marked while loading: %v", m.marks)
+		}
+
+		// List error ignores g, a, n.
+		m = newTestTabs(t, &tabsRecorder{}, WizardFlow{})
+		m.listErr = errors.New("bad tree")
+		press(m, keyRune('g'), keyRune('a'), keyRune('n'))
+		if len(m.marks) != 0 {
+			t.Fatalf("bulk keys marked with listErr: %v", m.marks)
+		}
+
+		// Empty entries is a safe no-op.
+		empty := newTabs(TabsFlow{Catalog: CatalogFlow{Where: "local:/src", Store: "~/.loadout"}})
+		press(empty, keyRune('g'), keyRune('a'), keyRune('n'))
+		if len(empty.marks) != 0 {
+			t.Fatalf("bulk keys marked empty catalog: %v", empty.marks)
+		}
+	})
+
+	t.Run("help", func(t *testing.T) {
+		m := newTestTabs(t, &tabsRecorder{}, WizardFlow{})
+		short := viewText(m)
+		for _, absent := range []string{"toggle group", "select all", "select none"} {
+			if strings.Contains(short, absent) {
+				t.Errorf("short help should stay compact, unexpectedly contains %q:\n%s", absent, short)
+			}
+		}
+
+		press(m, keyRune('?'))
+		full := viewText(m)
+		for _, want := range []string{"g", "toggle group", "a", "select all", "n", "select none"} {
+			if !strings.Contains(full, want) {
+				t.Errorf("full help missing %q:\n%s", want, full)
+			}
+		}
+	})
+}
+
 func TestCatalogDetails(t *testing.T) {
 	m := newTestTabs(t, &tabsRecorder{}, WizardFlow{})
 	cases := map[int]string{
@@ -330,6 +476,8 @@ func runBatch(t *testing.T, cmd tea.Cmd) tea.Msg {
 func TestCatalogOffline(t *testing.T) {
 	installed := []CatalogEntry{
 		{ID: "instructions", Name: "AGENTS.global.md", Group: "instructions", Installed: true},
+		{ID: "skills/global/architect", Name: "architect", Group: "global", Installed: true},
+		{ID: "skills/global/why", Name: "why", Group: "global", Installed: true},
 	}
 	m := newTabs(TabsFlow{
 		Catalog: CatalogFlow{
@@ -352,6 +500,28 @@ func TestCatalogOffline(t *testing.T) {
 	press(m, keyRune('r'), keyRune('u'))
 	if len(m.marks) != 0 {
 		t.Fatalf("u offline marked %v", m.marks)
+	}
+
+	// Bulk keys work uniformly offline on installed items.
+	press(m, keyRune('n'))
+	assertMarks(t, m.marks, map[string]mark{
+		"instructions":            markDelete,
+		"skills/global/architect": markDelete,
+		"skills/global/why":       markDelete,
+	})
+	press(m, keyRune('a'))
+	if len(m.marks) != 0 {
+		t.Fatalf("a offline did not clear deletes: %v", m.marks)
+	}
+	m.cursor = 1 // skills/global/architect
+	press(m, keyRune('g'))
+	assertMarks(t, m.marks, map[string]mark{
+		"skills/global/architect": markDelete,
+		"skills/global/why":       markDelete,
+	})
+	press(m, keyRune('g'))
+	if len(m.marks) != 0 {
+		t.Fatalf("second g offline did not clear group deletes: %v", m.marks)
 	}
 }
 
@@ -397,8 +567,8 @@ func TestCatalogScrolls(t *testing.T) {
 
 func TestTabsFitTheTerminal(t *testing.T) {
 	matrix, ctx := tallMatrix(t, 30)
-	// 24 rows fit the short help; the full help needs 30 on the Catalog tab.
-	const width, height, fullHeight = 80, 24, 30
+	// 24 rows fit the short help; the full help needs 32 on the Catalog tab.
+	const width, height, fullHeight = 80, 24, 32
 	for tab, titles := range map[Tab][]string{
 		TabCatalog:   {"Navigate", "Select", "Actions"},
 		TabHarnesses: {"Navigate", "Select", "Actions"},
