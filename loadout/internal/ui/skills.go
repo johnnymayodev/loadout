@@ -43,6 +43,10 @@ type SkillsMatrix struct {
 	Harnesses []harness.Harness
 	Cells     map[string]MatrixCell
 	Initial   map[string]bool
+	// Requires maps a skill to the skills it requires. Linking a skill in a
+	// harness links them too, and a skill stays linked while a linked skill
+	// in the same harness requires it.
+	Requires skill.Requires
 }
 
 // Cell returns the cell for one skill and harness.

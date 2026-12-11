@@ -1,5 +1,6 @@
 // Package skill names portable Agent Skills: the skill type, the matrix cell
-// key, and skill name validation. It does not parse or validate SKILL.md
+// key, skill name validation, and the usage note and required skills read
+// from SKILL.md metadata. It does not otherwise parse or validate SKILL.md
 // frontmatter, which remains each harness's job.
 package skill
 

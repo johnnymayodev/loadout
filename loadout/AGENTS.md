@@ -49,7 +49,8 @@ cmd/loadout/main.go   calls cli.Run(os.Args[1:]) and exits with its code
 internal/cli              argument dispatch, every flow, exit-code wrapping
 internal/harness          environment/path resolution, harness definitions,
                           target-state classification, installation detection
-internal/skill            skill name validation and matrix cell keys
+internal/skill            skill name validation, matrix cell keys, SKILL.md
+                          metadata (usage, requires), and requirement sets
 internal/config           config file (store path, source repo) load and save
 internal/store            store manifest, item content hash, local-edit detection
 internal/catalog          source catalogs (local checkout or GitHub tarball)
@@ -141,8 +142,14 @@ Keep these invariants when changing plan or flow code:
 - Instruction and skill actions are planned and reviewed separately, and the
   review text must come from the same plan object that `Apply` executes.
 - Skills come from the store manifest (`skills/<group>/<name>`), never from
-  scanning the store. Frontmatter is never parsed; each harness validates its
-  own metadata.
+  scanning the store. Only `metadata.usage` and `metadata.requires` are read
+  from the frontmatter (`skill.ParseMeta`, single-line scalars only); each
+  harness validates the rest.
+- Requirements (`skill.Requires`) apply to the store in the Catalog and to
+  each harness in the Harnesses matrix and the `skills link`/`unlink`
+  commands: enabling a skill enables what it requires, and a skill cannot be
+  disabled while an enabled skill requires it. A Catalog entry's
+  requirements are the union of its source and store copies.
 - Claude reserves the skill names `synced` and the `anthropic-skills`
   namespace. New links with those names are unavailable for Claude only;
   existing managed links can still be selected for cleanup.

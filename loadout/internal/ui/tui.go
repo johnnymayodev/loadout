@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
+	"github.com/johnnymayodev/loadout/loadout/internal/skill"
 )
 
 // The Bubble Tea models behind the interactive paths. Each model is a plain
@@ -169,6 +170,7 @@ type wizard struct {
 	cancelled bool
 	noChanges bool
 	err       error
+	status    string // explains what required skills changed; the tabs show it
 }
 
 func newWizard(flow WizardFlow) *wizard {
@@ -310,11 +312,15 @@ func (m *wizard) updateMatrix(msg tea.KeyPressMsg) {
 	case key.Matches(msg, keyToggle):
 		m.toggleMatrixCell()
 	case key.Matches(msg, keyAll):
-		for key, cell := range matrix.Cells {
-			if cell.Selectable() {
-				m.matrixSelected[key] = true
+		var cells []MatrixCell
+		for _, row := range matrix.Skills {
+			for _, h := range matrix.Harnesses {
+				if cell, ok := matrix.Cell(row, h.ID); ok {
+					cells = append(cells, cell)
+				}
 			}
 		}
+		m.setMatrixCells(cells, true)
 	case key.Matches(msg, keyNone):
 		m.matrixSelected = make(map[string]bool)
 	case key.Matches(msg, keyRow):
@@ -352,11 +358,7 @@ func (m *wizard) toggleMatrixCell() {
 	if !ok || !cell.Selectable() {
 		return
 	}
-	if m.matrixSelected[cell.Key()] {
-		delete(m.matrixSelected, cell.Key())
-	} else {
-		m.matrixSelected[cell.Key()] = true
-	}
+	m.setMatrixCells([]MatrixCell{cell}, !m.matrixSelected[cell.Key()])
 }
 
 // toggleMatrixCells selects every selectable cell, or clears them all when
@@ -368,16 +370,90 @@ func (m *wizard) toggleMatrixCells(cells []MatrixCell) {
 			all = false
 		}
 	}
+	m.setMatrixCells(cells, !all)
+}
+
+// setMatrixCells selects (on) or clears the selectable cells, harness by
+// harness. Selecting a skill also selects the skills it requires in that
+// harness, or refuses when one of them cannot be linked there; clearing a
+// skill keeps it while another selected skill in that harness requires it.
+func (m *wizard) setMatrixCells(cells []MatrixCell, on bool) {
+	matrix := m.flow.Matrix
+	names := make(map[string][]string) // harness ID -> skill names
 	for _, cell := range cells {
-		if !cell.Selectable() {
-			continue
-		}
-		if all {
-			delete(m.matrixSelected, cell.Key())
-		} else {
+		switch {
+		case !cell.Selectable():
+		case cell.Skill == InstructionsRow && on:
 			m.matrixSelected[cell.Key()] = true
+		case cell.Skill == InstructionsRow:
+			delete(m.matrixSelected, cell.Key())
+		default:
+			names[cell.HarnessID] = append(names[cell.HarnessID], cell.Skill)
 		}
 	}
+	added := make(map[string]string)
+	kept := make(map[string]string)
+	chosen := make(map[string]bool)
+	var blocked []skill.Need
+	for _, h := range matrix.Harnesses {
+		if len(names[h.ID]) == 0 {
+			continue
+		}
+		set := make(map[string]bool)
+		for _, name := range matrix.Skills {
+			if name != InstructionsRow && m.matrixSelected[skill.CellKey(name, h.ID)] {
+				set[name] = true
+			}
+		}
+		can := func(name string) bool {
+			cell, ok := matrix.Cell(name, h.ID)
+			return ok && cell.Selectable()
+		}
+		if on {
+			for _, name := range names[h.ID] {
+				if set[name] {
+					continue
+				}
+				next, more, refused := matrix.Requires.Enable(set, []string{name}, can)
+				if len(refused) > 0 {
+					blocked = append(blocked, refused...)
+					continue
+				}
+				set = next
+				chosen[name] = true
+				for req, by := range more {
+					added[req] = by
+				}
+			}
+		} else {
+			next, more := matrix.Requires.Disable(set, names[h.ID])
+			if len(cells) == 1 && len(more) > 0 {
+				name := names[h.ID][0]
+				by := matrix.Requires.Dependents(next, name)
+				m.status = fmt.Sprintf("%s is required by %s in %s; deselect %s first.", name, joinNames(by), h.Name, pronoun(by))
+				return
+			}
+			set = next
+			for req, by := range more {
+				kept[req] = by
+			}
+		}
+		for _, name := range matrix.Skills {
+			if name == InstructionsRow {
+				continue
+			}
+			key := skill.CellKey(name, h.ID)
+			if set[name] {
+				m.matrixSelected[key] = true
+			} else {
+				delete(m.matrixSelected, key)
+			}
+		}
+	}
+	for name := range chosen {
+		delete(added, name)
+	}
+	m.status = dependencyStatus(added, kept, blocked)
 }
 
 // reviewMatrix asks the caller to build the review for the current

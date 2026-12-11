@@ -44,6 +44,8 @@ type Item struct {
 	Hash string
 	// Unavailable is why the item cannot be installed; empty when it can.
 	Unavailable string
+	// Meta is a skill's usage note and required skills.
+	Meta skill.Meta
 }
 
 // Source is a repository tree that items are read from.
@@ -106,7 +108,9 @@ func (s *Source) Catalog() ([]Item, error) {
 			if err != nil || !info.Mode().IsRegular() {
 				continue
 			}
-			skills = append(skills, s.item(dir, Skill, group.Name(), entry.Name(), dir))
+			it := s.item(dir, Skill, group.Name(), entry.Name(), dir)
+			it.Meta, _ = skill.ReadMeta(s.fsys, dir)
+			skills = append(skills, it)
 		}
 	}
 

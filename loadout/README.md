@@ -120,7 +120,7 @@ loadout link                     preview and confirm linking all supported harne
 loadout unlink                   preview and confirm removal of managed links
 loadout skills [--all]           open the Harnesses tab (non-terminal: skills table)
 loadout skills --list [--all]    print the installed skills matrix
-loadout skills link <skill>      preview and confirm linking one skill
+loadout skills link <skill>      preview and confirm linking one skill and the skills it requires
 loadout skills unlink <skill>    preview and confirm unlinking one skill
 loadout catalog                  same as loadout (non-terminal: catalog --list)
 loadout catalog --list           print every item in the source and its store state
@@ -161,10 +161,15 @@ screen that shows the exact plan before anything happens.
   warns before those edits are lost. Deleting an item removes its managed
   links in every harness first. A file already in the store that matches the
   source is recorded as installed without copying. If the download fails, the
-  tab shows installed items only.
+  tab shows installed items only. Press `h` on a row for a short note on how
+  to use that skill and what it requires. Selecting a skill also selects the
+  skills it requires, and a skill another selected skill requires cannot be
+  deselected.
 - **Harnesses** is a matrix of installed items (rows) by harnesses
   (columns). `AGENTS.global.md` is the first row. Toggle cells to link or
-  unlink.
+  unlink. The same requirements hold in each harness: linking a skill links
+  the skills it requires there, and a skill stays linked while a skill linked
+  in that harness requires it.
 - **Settings** shows the store path and the repository. Changing the store
   path moves the store and repoints every harness symlink into it, in one
   reviewed plan. Changing the repository downloads the new catalog.
@@ -172,7 +177,7 @@ screen that shows the exact plan before anything happens.
 | Screen     | Keys                                                                                   |
 | ---------- | -------------------------------------------------------------------------------------- |
 | Any tab    | `tab`/`shift+tab` or `1`-`3` switch tabs, `q` quit, `?` all keys                       |
-| Catalog    | `↑`/`↓` move, `space` download or delete, `g` toggle group, `a` select all, `n` select none, `u` update, `U` update all, `r` reset, `enter` review |
+| Catalog    | `↑`/`↓` move, `h` how to use, `space` download or delete, `g` toggle group, `a` select all, `n` select none, `u` update, `U` update all, `r` reset, `enter` review |
 | Harnesses  | `↑`/`↓` items, `←`/`→` harnesses, `space` toggle, `s` toggle row (item in every harness), `c` toggle column (every item in harness), `a` select all, `n` select none, `r` reset, `enter` review |
 | Settings   | `↑`/`↓` move, `enter` edit; while editing, `enter` review and `esc` cancel             |
 | Review     | `enter` apply, `esc` back, `pgup`/`pgdown` scroll, `ctrl+c` cancel                     |
@@ -238,7 +243,21 @@ repository `johnnymayodev/loadout@main`. The Settings tab writes this file.
 - A skill is a `skills/<group>/<name>` directory with a regular `SKILL.md`;
   the directory name is the skill name.
 - The whole directory is linked, so scripts, references, and assets come along.
-- Frontmatter is not parsed; each harness validates its own metadata.
+- loadout reads two keys from the frontmatter's `metadata` map and leaves the
+  rest to each harness: `usage`, the note `h` shows in the Catalog, and
+  `requires`, the space-separated names of the skills this one needs:
+
+  ```yaml
+  metadata:
+    usage: "Say 'full send' to have the agent build, prove, review, open a PR, and merge it on its own."
+    requires: review-loop pull-requesting
+  ```
+
+- Required skills are downloaded and linked together. A skill cannot be
+  deleted or unlinked while a skill that requires it is still selected or
+  linked, and `skills link` fails when a required skill is not installed.
+  Bulk selections skip skills whose requirements are unavailable, and bulk
+  removals keep skills that are still required.
 - Conflict cells (`!`) are never overwritten; unavailable cells (`–`) show a
   reason.
 - Links are created before any removal, so a failed create leaves existing links
