@@ -22,7 +22,7 @@ set -eu
 # checkout has no committed binary for this machine, it downloads as above.
 
 repository=johnnymayodev/loadout
-version=0.9.0
+version=0.10.0
 
 os=$(uname -s)
 machine=$(uname -m)
