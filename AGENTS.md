@@ -60,7 +60,6 @@ already loaded it globally.
 
   ```sh
   bash skills/global/prune-branches/scripts/prune-branches.test.sh
-  node --test skills/global/context-window/scripts/render.test.mjs
   ```
 
 - When you copy or adapt a skill from somewhere else, add the source to the
