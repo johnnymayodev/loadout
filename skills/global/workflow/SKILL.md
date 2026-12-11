@@ -52,8 +52,7 @@ Size the feature first, because size picks the route:
    shape, and `/frontend-design` for new or reshaped UI. To ship a stage, pick one:
    - `/half-send`: builds, proves, reviews, and opens a PR ready to merge. The default.
    - `/full-send`: the same, and also merges. Only when the user won't be watching.
-   - By hand: `/review-loop` for review, `/pull-requesting` to open the PR, `/babysit-pr` to watch
-     it through CI.
+   - By hand: `/review-loop` for review, then `/pull-requesting` to open the PR.
    - `/council` adds a three-delegate review for risky changes.
 7. **Clean up**: `/prune-branches` once the PRs are merged.
 
