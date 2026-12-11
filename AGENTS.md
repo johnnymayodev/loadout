@@ -17,7 +17,7 @@ store mirrors the top-level layout, which is why the layout matters:
 AGENTS.md                        this file: how to work in this repository
 README.md                        human overview, setup, and credits
 AGENTS.global.md                 the global instructions (content, not instructions for you)
-skills/<group>/<name>/SKILL.md   skills grouped by folder (global, languages, systems, services)
+skills/<group>/<name>/SKILL.md   skills grouped by folder (planning, development, shipping, ...)
 loadout/                         Go CLI/TUI that downloads the items and symlinks them into harnesses
 loadout/bin/                     release binaries and checksums.txt, copied from the published release
 .github/                         CI and release workflows for loadout
@@ -47,10 +47,11 @@ already loaded it globally.
 
 - Skills are grouped under `skills/<group>/<name>/SKILL.md`. The directory
   name is the skill name and must match the frontmatter `name`.
-- `skills/global/` holds general-purpose skills. Other groups, such as a
-  programming language, system, or service, go in their own `skills/<group>/`
-  directory. `loadout` offers every group in its Catalog; users choose
-  which skills to download and link.
+- Groups sort skills by what they help with: `planning`, `development`,
+  `shipping`, `verification`, `writing`, and `other` for anything that fits
+  none of them. Add a group when several skills share a purpose none of these
+  cover. `loadout` offers every group in its Catalog; users choose which
+  skills to download and link.
 - Skill names must be unique across all groups, because harness skill
   directories are flat. `loadout` shows a duplicate as unavailable.
 - Scripts, references, and assets live inside the skill directory, because
@@ -59,7 +60,7 @@ already loaded it globally.
   skill:
 
   ```sh
-  bash skills/global/prune-branches/scripts/prune-branches.test.sh
+  bash skills/shipping/prune-branches/scripts/prune-branches.test.sh
   ```
 
 - When you copy or adapt a skill from somewhere else, add the source to the

@@ -6,7 +6,7 @@ the tool that links them into every harness.
 | Path                                       | What it is                                                                  |
 | ------------------------------------------ | --------------------------------------------------------------------------- |
 | [`AGENTS.global.md`](AGENTS.global.md)     | My global instructions for every agent and harness                          |
-| [`skills/`](skills)                        | Skills grouped by folder (`global`, languages, services), one `<group>/<name>/SKILL.md` each |
+| [`skills/`](skills)                        | Skills grouped by purpose (`planning`, `development`, `shipping`, ...), one `<group>/<name>/SKILL.md` each |
 | [`loadout/`](loadout)                      | Go CLI/TUI that downloads the instructions and skills and symlinks them into each harness |
 | [`AGENTS.md`](AGENTS.md)                   | Instructions for agents working on this repository                         |
 
