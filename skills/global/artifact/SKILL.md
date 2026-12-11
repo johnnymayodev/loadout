@@ -1,6 +1,7 @@
 ---
 name: artifact
-description: Use when asked to OR you need to build a file that may be updated in following messages from the user.
+description: Keep a working file in .agents/artifacts/ that later messages edit in place. Use when the user runs /artifact.
+disable-model-invocation: true
 ---
 
 # Artifact

@@ -1,19 +1,12 @@
 ---
 name: no-comments
-description: "Replace comments that state rules with enforced checks (lint, tests, CI) and delete comment noise. Use when writing or editing code, when tempted to add a comment, or when the user runs /no-comments or asks to clean up comments."
+description: "Replace comments that state rules with enforced checks (lint, tests, CI) and delete comment noise. Use when the user runs /no-comments or asks to clean up comments."
+disable-model-invocation: true
 ---
 
 # No comments
 
 A rule written in a comment is a rule nothing enforces. Turn those rules into checks the project runs, and delete the comments. Delete noise comments along the way.
-
-## While coding
-
-This applies whenever you write or edit code, even if `/no-comments` was not run.
-
-- Do not write narration, banners, or commented-out code.
-- Do not write a comment to state a rule such as "do not remove", "keep in sync with X", or "must be called before Y". Propose a check that enforces it instead, following the approval rules below.
-- Allowed: license headers, doc comments on public APIs, and notes on behavior forced by something outside our code, such as a dependency, platform, vendor, or protocol.
 
 ## Scope
 

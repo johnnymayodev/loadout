@@ -7,8 +7,6 @@ description: Use when the user says "review loop".
 
 This is a workflow for making your code changes more correct before (or sometimes after) filing a pull request. tl;dr - use the session's current harness and model to review your code in a loop.
 
-Make the most minimal possible changes to appease the reviewers. Be careful of scope creep and don't be scared to push back.
-
 ## Configuration
 
 Use the harness and model currently active in this session, unless the user specifies another.
@@ -47,10 +45,9 @@ Review only. Do not edit, commit, push, comment on PRs, or start subagents.
 Repo: <abs path> Base: <sha> Intent: <intent> Out of scope: <scope> Checks: <results>
 See: git diff <base> [-- <paths>]; git status --short (read untracked).
 Read surrounding code. Find bugs, broken callers, mismatch with intent.
-Skip style unless it hides a bug. Hold to the smallest change. Flag code,
-tests, or guards the intent does not need. Other paths, rare cases, small
-perf, extra compat: nits.
-blocker = intended case wrong. should = real bug callers will hit, in intent. nit = rest.
+Skip style unless it hides a bug. Flag code, tests, or guards the intent
+does not need.
+blocker = intended case wrong. should = real bug callers will hit. nit = rest.
 Reply:
 VERDICT: APPROVE or CHANGES
 S1 [blocker|should|nit] <file>:<line> <claim>. Fix: <suggestion> (stable ids)
@@ -58,13 +55,13 @@ S1 [blocker|should|nit] <file>:<line> <claim>. Fix: <suggestion> (stable ids)
 
 ## 3. Answer findings
 
-Check each finding and severity yourself. Another path, rare case, or small cost is a nit, whatever label it came with.
+Check each finding and severity yourself.
 
-- Agree: smallest fix. Prefer delete or narrow over new lock, cache, helper, or option. Fix the case that happened. Add one focused test that fails without the fix, if intent needs it.
+- Agree: fix it. Prefer delete or narrow over new lock, cache, helper, or option. Add one focused test that fails without the fix, if intent needs it.
 - Disagree: say why, with evidence (file:line, test, output).
 - Out of scope or nit: decline in one line. List as follow-up.
 
-Update the ledger. Re-run checks and `git diff --shortstat <base>`. If review grew the diff, cut first. Do not agree just to end the loop.
+Update the ledger. Re-run checks and `git diff --shortstat <base>`. Do not agree just to end the loop.
 
 ## 4. Next round
 

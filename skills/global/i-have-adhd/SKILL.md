@@ -1,6 +1,7 @@
 ---
 name: i-have-adhd
-description: Use when the users asks to explain something or for steps to do something. 
+description: Shape every response so a reader with ADHD can act on it. Use when the user runs /i-have-adhd.
+disable-model-invocation: true
 ---
 
 # i-have-adhd

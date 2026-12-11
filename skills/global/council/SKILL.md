@@ -44,6 +44,3 @@ Put the same results in the final reply only.
 If you agree with their recommendations, make the changes and request a fresh
 review after. Continue this process until all delegates are satisfied with the
 outcome, or every delegate has reached the target score.
-
-Do not let repeated reviews result in scope creep. It is your job to fight to
-keep scope limited.
