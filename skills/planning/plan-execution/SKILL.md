@@ -1,6 +1,8 @@
 ---
 name: plan-execution
 description: Use when the user asks how to implement, execute, sequence, or split up an existing plan (usually a Markdown file in `.agents/plans/`) with coding agents, or says "plan execution". Read-only; returns a short report with an order-of-work visual, anything that blocks the plan, and a copy-ready agent prompt for each stage.
+metadata:
+  usage: "Say 'plan execution' or ask how to carry out a plan in .agents/plans/. It returns the stages, any blockers, and a copy-ready agent prompt per stage."
 ---
 
 # Plan Execution

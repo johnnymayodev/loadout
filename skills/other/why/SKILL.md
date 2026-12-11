@@ -1,6 +1,8 @@
 ---
 name: why
 description: "Use for 'why does X work this way', 'why we picked Y', design rationale, regressions, postmortems, or data-backed thresholds. Returns a cited read on decisions and tradeoffs."
+metadata:
+  usage: "Ask why code works the way it does or why a choice was made. It digs through history, docs, and data and returns a cited answer."
 ---
 
 # Why

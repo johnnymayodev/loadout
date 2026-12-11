@@ -1,6 +1,8 @@
 ---
 name: build-a-plan
 description: Use when the user says "build a plan".
+metadata:
+  usage: "Say 'build a plan' with a goal or a spec. It writes a staged plan with a ledger to .agents/plans/ and changes no code."
 ---
 
 # Build a Plan

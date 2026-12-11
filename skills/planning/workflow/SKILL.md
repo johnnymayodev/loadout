@@ -1,7 +1,9 @@
 ---
 name: workflow
-description: Recommend a workflow for building a feature in a project: which skills to run, in what order, and a copy-ready prompt for each step. Read-only; never implements anything.
+description: "Recommend a workflow for building a feature in a project: which skills to run, in what order, and a copy-ready prompt for each step. Read-only; never implements anything."
 disable-model-invocation: true
+metadata:
+  usage: "Run /workflow with a feature idea. It recommends which skills to run, in what order, with a prompt for each step, and changes nothing."
 ---
 
 # Workflow

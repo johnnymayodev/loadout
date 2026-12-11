@@ -1,6 +1,8 @@
 ---
 name: architect
 description: "Sketch types, signatures, and module structure before code, then stay in the loop while implementation fills in. Use for /architect, 'architect this', 'design this', or non-trivial work where jumping to code would lock in the wrong shape."
+metadata:
+  usage: "Run /architect or say 'architect this' before a non-trivial change. It sketches types, signatures, and modules first, then stays in the loop while code fills in."
 ---
 
 # Architect

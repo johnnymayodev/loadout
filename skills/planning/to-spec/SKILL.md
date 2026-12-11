@@ -2,6 +2,8 @@
 name: to-spec
 description: "Turn the current conversation into a spec saved as a local Markdown file: no interview, just synthesis of what you've already discussed."
 disable-model-invocation: true
+metadata:
+  usage: "Run /to-spec after discussing a feature. It writes the conversation up as a spec in .agents/scratch/ without asking more questions."
 ---
 
 This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user; just synthesize what you already know.

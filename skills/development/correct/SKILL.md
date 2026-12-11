@@ -2,6 +2,8 @@
 name: correct
 description: "Find the mistakes agents keep repeating in this repo and make each one impossible. Supports read-only audit runs (for daily/weekly checks logged to .agents/scratch/) and interactive fix passes that condense findings and enforce them at the highest level that works (architecture, types, lint/CI, tests, docs last). Use for /correct, /correct audit, or after repeating a correction."
 disable-model-invocation: true
+metadata:
+  usage: "Run /correct to find mistakes agents keep repeating in this repo and make each one impossible with checks or structure. Ask for an audit run to get a report without changes."
 ---
 
 # Correct

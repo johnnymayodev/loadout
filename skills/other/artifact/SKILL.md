@@ -2,6 +2,8 @@
 name: artifact
 description: Keep a working file in .agents/artifacts/ that later messages edit in place. Use when the user runs /artifact.
 disable-model-invocation: true
+metadata:
+  usage: "Run /artifact to keep a working file in .agents/artifacts/. Later messages edit that file in place instead of pasting it back into chat."
 ---
 
 # Artifact

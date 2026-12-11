@@ -8,6 +8,7 @@ description: |
 license: MIT
 metadata:
   version: "4.0.0"
+  usage: "Ask to humanize or de-AI some text. It removes AI tells like stacked dashes, forced triads, and inflated claims without changing what the text says."
 ---
 
 # Humanizer: remove AI writing patterns

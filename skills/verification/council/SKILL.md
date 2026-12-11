@@ -1,6 +1,8 @@
 ---
 name: council
 description: Trigger this if the user says 'council'.
+metadata:
+  usage: "Say 'council' with a change or question. Three delegates review it in parallel and you get their findings, disagreements, and next steps."
 ---
 
 # Council

@@ -1,6 +1,9 @@
 ---
 name: full-send
 description: Trigger this if the user says 'full send'.
+metadata:
+  usage: "Say 'full send' to have the agent build, prove, review, open a PR, and merge it on its own. Use it only when you won't be watching."
+  requires: review-loop pull-requesting
 ---
 
 # Full Send

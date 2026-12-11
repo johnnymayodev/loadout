@@ -1,6 +1,8 @@
 ---
 name: review-loop
 description: Use when the user says "review loop".
+metadata:
+  usage: "Say 'review loop' after making changes. The agent reviews its own diff, fixes what it finds, and repeats until only nits remain."
 ---
 
 # review-loop

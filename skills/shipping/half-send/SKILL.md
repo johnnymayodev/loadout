@@ -1,6 +1,9 @@
 ---
 name: half-send
 description: Trigger this if the user says 'half send'.
+metadata:
+  usage: "Say 'half send' to have the agent build, prove, review, and open a PR that is ready for you to merge."
+  requires: full-send
 ---
 
 # Half Send

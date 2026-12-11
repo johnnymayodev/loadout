@@ -1,6 +1,8 @@
 ---
 name: pull-requesting
 description: Use when asked to file, open, or create a PR.
+metadata:
+  usage: "Ask to open a PR. It checks for an existing one, then writes a title and description in the repo's style and opens it."
 ---
 
 # Pull Requesting

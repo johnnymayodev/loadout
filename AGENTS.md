@@ -54,6 +54,11 @@ already loaded it globally.
   skills to download and link.
 - Skill names must be unique across all groups, because harness skill
   directories are flat. `loadout` shows a duplicate as unavailable.
+- Every skill's frontmatter has a `metadata` block with `usage`: one or two
+  double-quoted sentences on how to use it, shown when the user presses `h`
+  in the loadout Catalog. Add `requires` with the space-separated names of
+  skills it calls through the Skill tool, and only those. `loadout` downloads
+  and links them together, and refuses to remove a skill another one needs.
 - Scripts, references, and assets live inside the skill directory, because
   `loadout` links the whole directory.
 - Skills with scripts have tests next to them. Run them after changing the

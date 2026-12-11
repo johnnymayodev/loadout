@@ -2,6 +2,8 @@
 name: i-have-adhd
 description: Shape every response so a reader with ADHD can act on it. Use when the user runs /i-have-adhd.
 disable-model-invocation: true
+metadata:
+  usage: "Run /i-have-adhd to shape every response in the session for a reader with ADHD: answer first, short steps, no walls of text."
 ---
 
 # i-have-adhd

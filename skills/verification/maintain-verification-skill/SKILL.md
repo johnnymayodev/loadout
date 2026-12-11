@@ -2,6 +2,8 @@
 name: maintain-verification-skill
 description: "Periodic pass that keeps a project's verification skill and feature map honest: source checks per feature, one live session driving every feature, and proven corrections. Use for /maintain-verification-skill or \"audit the verify skill\"."
 disable-model-invocation: true
+metadata:
+  usage: "Run /maintain-verification-skill now and then. It checks every feature in the verification skill's map against the code and the live app."
 ---
 
 # Maintain a verification skill

@@ -2,6 +2,9 @@
 name: wayfinder
 description: Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets in local Markdown files, and resolve them one at a time until the way to the destination is clear.
 disable-model-invocation: true
+metadata:
+  usage: "Run /wayfinder for work too big for one session. It maps the open decisions as tickets in local Markdown files and resolves them one at a time."
+  requires: grilling domain-modeling research prototype
 ---
 
 A loose idea has arrived, too big for one agent session, and wrapped in fog: the way from here to the **destination** isn't visible yet. Wayfinding is about finding that way, not charging at the destination. This skill charts the way as a **shared map** of Markdown files in `.agents/scratch/`, then works its **decision tickets** (questions whose resolution is a decision, not slices of a build to execute) one at a time until the route is clear.

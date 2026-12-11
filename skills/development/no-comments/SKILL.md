@@ -2,6 +2,8 @@
 name: no-comments
 description: "Replace comments that state rules with enforced checks (lint, tests, CI) and delete comment noise. Use when the user runs /no-comments or asks to clean up comments."
 disable-model-invocation: true
+metadata:
+  usage: "Run /no-comments to turn comments that state rules into lint, test, or CI checks, and to delete comment noise."
 ---
 
 # No comments
