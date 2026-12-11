@@ -5,11 +5,12 @@ usage() {
   cat <<'EOF'
 Usage: prune-branches [options]
 
-Plans the deletion of merged branches, locally and on a remote. Nothing is
-deleted unless --apply is given.
+Plans the deletion of merged branches, locally and on a remote, and the removal
+of clean worktrees that hold them and of worktree entries whose folder is gone.
+Nothing is deleted unless --apply is given.
 
-  --apply           Delete the branches the plan marks DELETE.
-  --local           Only prune local branches.
+  --apply           Delete the branches and worktrees the plan marks DELETE.
+  --local           Only prune local branches and worktrees.
   --remote          Only prune remote branches.
   --remote-name R   Remote to prune (default: origin).
   --no-gh           Do not query GitHub. Squash-merged branches are then skipped.
@@ -91,6 +92,8 @@ trap 'rm -rf "$tmp"' EXIT
 : >"$tmp/gh-protected"
 : >"$tmp/del-local"
 : >"$tmp/del-remote"
+: >"$tmp/del-worktree"
+: >"$tmp/removed-worktree"
 
 git fetch --prune --quiet "$REMOTE" || die "git fetch --prune $REMOTE failed; refusing to plan from stale refs"
 
@@ -159,25 +162,54 @@ classify() {
   reason="has unmerged commits"
 }
 
-row() { printf '%-7s %-7s %-45s %s\n' "$1" "$2" "$3" "$4"; }
+row() { printf '%-7s %-8s %-45s %s\n' "$1" "$2" "$3" "$4"; }
 
 active_local=0
 active_remote=0
+stale=0
 
 if [ $DO_LOCAL = 1 ]; then
   current=$(git branch --show-current 2>/dev/null || true)
-  git worktree list --porcelain | sed -n 's|^branch refs/heads/||p' >"$tmp/worktrees"
+  # One row per worktree: path, branch ("-" if detached), locked, stale (folder gone), main.
+  git worktree list --porcelain | awk '
+    function out() { if (p != "") print p "\t" (b == "" ? "-" : b) "\t" l "\t" s "\t" m }
+    /^worktree / { out(); p = substr($0, 10); b = ""; l = 0; s = 0; m = (n++ == 0) }
+    /^branch refs\/heads\// { b = substr($0, 19) }
+    /^locked/ { l = 1 }
+    /^prunable/ { s = 1 }
+    END { out() }' >"$tmp/worktrees"
+  while IFS=$'\t' read -r wpath _ wlocked wstale _; do
+    [ "$wstale" = 1 ] || continue
+    if [ "$wlocked" = 1 ]; then
+      row KEEP worktree "$wpath" "folder is gone, but the worktree is locked"
+    else
+      stale=$((stale + 1)); row DELETE worktree "$wpath" "folder is gone"
+    fi
+  done <"$tmp/worktrees"
   git for-each-ref --format='%(refname:short)%09%(objectname)%09%(upstream:track)' refs/heads >"$tmp/local"
   while IFS=$'\t' read -r name sha track; do
     if [ "$name" = "$current" ]; then
       row KEEP local "$name" "current branch"; continue
     fi
-    if grep -Fxq -- "$name" "$tmp/worktrees"; then
-      row KEEP local "$name" "checked out in a worktree"; continue
+    # A stale, unlocked worktree is pruned before branches are deleted, so it does not hold its branch.
+    wt=$(awk -F'\t' -v b="$name" '$2 == b && !($4 == 1 && $3 == 0) { print; exit }' "$tmp/worktrees")
+    wpath=""
+    if [ -n "$wt" ]; then
+      IFS=$'\t' read -r wpath _ wlocked _ wmain <<<"$wt"
+      if [ "$wmain" = 1 ]; then row KEEP local "$name" "checked out in the main worktree"; continue; fi
+      if [ "$wlocked" = 1 ]; then row KEEP local "$name" "checked out in a locked worktree"; continue; fi
     fi
     classify "$name" "$sha"
     if [ "$verdict" = ACTIVE ] && [ "$track" = "[gone]" ]; then
       verdict=SKIP; reason="remote branch deleted, but merge not confirmed"
+    fi
+    if [ "$verdict" = DELETE ] && [ -n "$wpath" ]; then
+      if changes=$(git -C "$wpath" status --porcelain 2>/dev/null) && [ -z "$changes" ]; then
+        printf '%s\t%s\n' "$wpath" "$name" >>"$tmp/del-worktree"
+        row DELETE worktree "$wpath" "holds $name"
+      else
+        verdict=SKIP; reason="$reason, but its worktree has uncommitted changes"
+      fi
     fi
     case $verdict in
       ACTIVE) active_local=$((active_local + 1)) ;;
@@ -206,14 +238,15 @@ fi
 
 n_local=$(wc -l <"$tmp/del-local" | tr -d ' ')
 n_remote=$(wc -l <"$tmp/del-remote" | tr -d ' ')
+n_worktree=$(($(wc -l <"$tmp/del-worktree") + stale))
 printf '\nDefault branch: %s/%s. Active, left alone: %s local, %s remote.\n' "$REMOTE" "$default" "$active_local" "$active_remote"
 
 if [ $APPLY = 0 ]; then
-  printf 'Dry run. --apply would delete %s local and %s remote branches.\n' "$n_local" "$n_remote"
+  printf 'Dry run. --apply would delete %s local and %s remote branches and %s worktrees.\n' "$n_local" "$n_remote" "$n_worktree"
   exit 0
 fi
 
-if [ "$n_local" = 0 ] && [ "$n_remote" = 0 ]; then
+if [ "$n_local" = 0 ] && [ "$n_remote" = 0 ] && [ "$n_worktree" = 0 ]; then
   printf 'Nothing to delete.\n'
   exit 0
 fi
@@ -221,6 +254,24 @@ fi
 log="$(git rev-parse --absolute-git-dir)/prune-branches.log"
 printf '# %s  remote=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$REMOTE" >>"$log"
 failed=0
+
+if [ $stale -gt 0 ]; then
+  if git worktree prune 2>/dev/null; then
+    row DELETED worktree "$stale stale entries" "folder was gone"
+  else
+    failed=$((failed + 1)); row FAILED worktree "$stale stale entries" "git worktree prune failed"
+  fi
+fi
+
+# Without --force, git refuses to remove a worktree that gained changes after the plan was made.
+while IFS=$'\t' read -r wpath name; do
+  if git worktree remove "$wpath" 2>"$tmp/wt-err"; then
+    printf '%s\t%s\n' "$wpath" "$name" >>"$tmp/removed-worktree"
+    row DELETED worktree "$wpath" "held $name"
+  else
+    failed=$((failed + 1)); row FAILED worktree "$wpath" "$(head -n 1 "$tmp/wt-err")"
+  fi
+done <"$tmp/del-worktree"
 
 while IFS=$'\t' read -r name sha; do
   if git branch -D "$name" >/dev/null 2>&1; then
@@ -230,6 +281,10 @@ while IFS=$'\t' read -r name sha; do
     failed=$((failed + 1)); row FAILED local "$name" "git branch -D failed"
   fi
 done <"$tmp/del-local"
+
+while IFS=$'\t' read -r wpath name; do
+  printf 'git worktree add %q %q\n' "$wpath" "$name" >>"$log"
+done <"$tmp/removed-worktree"
 
 while IFS=$'\t' read -r name sha; do
   if git push --quiet --force-with-lease="refs/heads/$name:$sha" "$REMOTE" ":refs/heads/$name" 2>"$tmp/push-err"; then
