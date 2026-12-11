@@ -89,6 +89,19 @@ Never build or edit `loadout/bin/` by hand. After each release, the release
 skill downloads the verified assets from the published GitHub release and opens
 a PR that replaces the binaries and `checksums.txt`; CI checks that they match.
 
+## Branches and pull requests
+
+These rules override the global branch policy for this repository.
+
+- Commit everything outside `loadout/` and `.github/` directly to `main`:
+  skills, `AGENTS.global.md`, the READMEs, and this file. Do not create a
+  branch or open a PR for these changes.
+- Use a branch and a PR only for changes to `loadout/` or `.github/`, and for
+  version bumps and releases (the release skill opens those PRs).
+- If one task changes both, commit the non-CLI part to `main` and put the CLI
+  part on its own branch and PR.
+- Committing to `main` does not authorize pushing it. Push only when asked.
+
 ## Documentation
 
 - `README.md` is the human entry point for the whole repository.
