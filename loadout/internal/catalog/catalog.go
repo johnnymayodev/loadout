@@ -71,7 +71,7 @@ func LocalSource(root string) (*Source, error) {
 }
 
 // Catalog lists the source's items: the instructions file first, then skills
-// grouped by folder with the global group first. Skill names must be unique
+// grouped by folder A-Z with the other group last. Skill names must be unique
 // across groups because harness skill directories are flat, so every copy of
 // a duplicated name is unavailable.
 func (s *Source) Catalog() ([]Item, error) {
@@ -117,8 +117,8 @@ func (s *Source) Catalog() ([]Item, error) {
 }
 
 // SortItems orders items the way catalogs list them: the instructions file
-// first, then skills by group with global first and the rest A-Z, then by
-// name.
+// first, then skills by group A-Z with the catch-all other group last, then
+// by name.
 func SortItems(items []Item) {
 	sort.SliceStable(items, func(i, j int) bool {
 		a, b := items[i], items[j]
@@ -126,8 +126,8 @@ func SortItems(items []Item) {
 			return a.Kind == Instructions
 		}
 		if a.Group != b.Group {
-			if a.Group == "global" || b.Group == "global" {
-				return a.Group == "global"
+			if a.Group == "other" || b.Group == "other" {
+				return b.Group == "other"
 			}
 			return a.Group < b.Group
 		}
