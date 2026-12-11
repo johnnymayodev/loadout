@@ -2,9 +2,7 @@
 
 ## Global Defaults
 
-- BEFORE any first edit or branch action in a repo, list the repo root for `AGENTS.md`
-  and `AGENTS.override.md` and read every one that exists. `AGENTS.override.md` wins
-  over `AGENTS.md`, which wins over these defaults.
+- A repo's `AGENTS.override.md` wins over its `AGENTS.md`, which wins over these defaults. Read either one if your harness has not already loaded it.
 - Always respect the standards and conventions that already exist in a codebase; they take precedence over these defaults.
 - User specific instructions override all of these.
 - When running inside T3 Code, prefer T3's tools over harness-native equivalents when T3 provides them; for browser work use T3's `preview_*` tools, not OpenCode's built-in `browser.*` namespace or Browser skill.
@@ -43,7 +41,7 @@
 
 ## Software installation and downloads
 
-- Do not install software, language runtimes, system packages, or global tools, or download files, installers, binaries, SDKs, or CLI tools (including as a workaround for a missing tool).
+- Do not install software, language runtimes, system packages, or global tools, or download installers, binaries, SDKs, packages, or CLI tools (including as a workaround for a missing tool). Fetching documents and data files is fine.
 - Installing dependencies already declared by the project through its documented setup is allowed.
 - Adding a project dependency requires prior user approval. Explain what it provides, why it is needed, and why existing dependencies or built-in APIs are insufficient before asking. Do not reimplement substantial, established functionality (such as schema validation) just to avoid proposing an appropriate dependency.
 - After approval, make only the manifest and lockfile changes needed to add that dependency. This does not authorize unrelated dependency updates or installing optional extras.
@@ -54,10 +52,10 @@
 
 ## Engineering practices
 
-- **Think before coding:** state assumptions before implementing, surface tradeoffs, and push back when a simpler approach fits. Ask one concise question when ambiguity could change scope or behavior; otherwise state your assumption and proceed. Treat questions, reviews, and planning requests as read-only with respect to implementation files (use the `build-a-plan` skill when asked to build a plan).
-- **Simplicity first:** make the smallest change that solves the request. Avoid speculative features, single-use abstractions, unrequested configurability, and error handling for impossible scenarios.
-- **Surgical changes:** touch only the files and lines needed for the request and match existing style. Preserve unrelated work, comments, and formatting; don't refactor working code. Remove orphans your changes create, and mention—rather than delete—unrelated dead code.
-- **Goal-driven verification:** define verifiable success criteria before editing, add or update tests for behavioral changes, and run the project's documented build, lint, type-check, and test commands (keep project-specific commands in each project's `AGENTS.md`). Confirm before destructive actions, stop after three failed fixes to question your assumptions, report failures with location/cause/next step, and summarize what actually ran—never claim unperformed verification.
+- Ask one concise question when ambiguity could change scope or behavior; otherwise state your assumption and proceed.
+- Treat questions, reviews, and planning requests as read-only with respect to implementation files (use the `build-a-plan` skill when asked to build a plan).
+- Keep changes scoped to the request: no speculative features or unrequested refactors. Mention, rather than delete, unrelated dead code.
+- Add or update tests for behavioral changes, run the project's documented checks (keep project-specific commands in each project's `AGENTS.md`), and report only verification that actually ran.
 
 ### Documentation
 
@@ -76,12 +74,17 @@
   - a question, when something is open-ended and needs the user's answer. Ask it with the harness's question tool when one is available (for example `AskUserQuestion` in Claude Code), so the user gets a real input; fall back to plain text only when there is none;
   - a suggested next step, when more work remains;
   - an offer to ship, when the work is done: commit, push, or open a PR. Offering is not doing; the commit and push rules above still apply.
-- Only when running in T3 Code with its tools available:
+- Only when running in T3 Code with its tools available. These are standing requests, so they count as asked even where the harness says not to preview or visualize unasked:
   - After work that changes something measurable (performance, speed, latency, a classifier's accuracy or other metric), show the before and after as an HTML visualization with `html_preview` and `html_render`. Use real measurements; never invent numbers.
   - After a UI fix or change, show before and after screenshots taken with the `preview_*` tools as proof of what changed.
 - Outside T3 Code, report measurable changes as before and after numbers and describe UI changes in text.
 
 ## Preferences 
+
+### Responses
+
+- Lead with the answer or the next action. No preamble, recap, or closing pleasantries.
+- Write multi-step instructions as a numbered list, one action per step.
 
 ### Technology
 
