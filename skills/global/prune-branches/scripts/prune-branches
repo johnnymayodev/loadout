@@ -5,8 +5,8 @@ usage() {
   cat <<'EOF'
 Usage: prune-branches [options]
 
-Plans the deletion of merged branches, locally and on a remote, and the removal
-of clean worktrees that hold them and of worktree entries whose folder is gone.
+Plans the deletion of merged branches and branches with no commits of their own,
+locally and on a remote, and the removal of clean worktrees that hold them and of worktree entries whose folder is gone.
 Nothing is deleted unless --apply is given.
 
   --apply           Delete the branches and worktrees the plan marks DELETE.
@@ -151,10 +151,11 @@ classify() {
   pr=$(merged_pr_for "$name" "$sha")
   if [ -n "$pr" ]; then verdict=DELETE; reason="merged in PR #$pr"; return; fi
   if git merge-base --is-ancestor "$sha" "$base"; then
+    verdict=DELETE
     if grep -Fxq "$sha" "$tmp/first-parent"; then
-      verdict=SKIP; reason="no commits of its own (new branch, or fast-forward merge)"
+      reason="no commits of its own"
     else
-      verdict=DELETE; reason="merged into $default"
+      reason="merged into $default"
     fi
     return
   fi

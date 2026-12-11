@@ -46,6 +46,9 @@ git worktree add --quiet "$work/wt-dirty" feature/wt-dirty
 touch "$work/wt-dirty/untracked"
 git worktree add --quiet --lock "$work/wt-locked" feature/wt-locked
 git worktree add --quiet -b feature/wt-stale "$work/wt-stale" main
+git worktree add --quiet -b feature/wt-empty "$work/wt-empty" main
+git worktree add --quiet -b feature/wt-empty-dirty "$work/wt-empty-dirty" main
+touch "$work/wt-empty-dirty/untracked"
 rm -rf "$work/wt-stale"
 
 git switch --quiet -c feature/active main
@@ -71,7 +74,10 @@ has() { printf '%s\n' "$plan" | grep -Eq "$1"; }
 check "dry run changes nothing" '[ "$before" = "$after" ]'
 check "plan: delete local merged" 'has "^DELETE +local +feature/merged "'
 check "plan: delete remote merged" 'has "^DELETE +remote +origin/feature/merged "'
-check "plan: skip fresh branch" 'has "^SKIP +remote +origin/feature/fresh "'
+check "plan: delete remote fresh branch" 'has "^DELETE +remote +origin/feature/fresh +no commits of its own"'
+check "plan: delete local fresh branch" 'has "^DELETE +local +feature/fresh +no commits of its own"'
+check "plan: remove empty worktree" 'has "^DELETE +worktree +.*/wt-empty +holds feature/wt-empty$"'
+check "plan: skip dirty empty worktree" 'has "^SKIP +local +feature/wt-empty-dirty .*uncommitted changes"'
 check "plan: skip gone unmerged" 'has "^SKIP +local +feature/gone "'
 check "plan: keep current branch" 'has "^KEEP +local +main +current branch"'
 for b in production dev release/1.0 staging-eu keep/me; do
@@ -83,7 +89,7 @@ check "plan: delete merged worktree branch" 'has "^DELETE +local +feature/wt-mer
 check "plan: skip dirty worktree" 'has "^SKIP +local +feature/wt-dirty .*uncommitted changes"'
 check "plan: keep locked worktree" 'has "^KEEP +local +feature/wt-locked +checked out in a locked worktree"'
 check "plan: prune stale worktree" 'has "^DELETE +worktree +.*/wt-stale +folder is gone"'
-check "plan: worktrees counted" 'has "and 2 worktrees\.$"'
+check "plan: worktrees counted" 'has "and 3 worktrees\.$"'
 
 "$script" --no-gh --apply >/dev/null
 remote_refs=$(git ls-remote --heads origin | sed 's|.*refs/heads/||')
@@ -93,7 +99,9 @@ in_local() { printf '%s\n' "$local_refs" | grep -Fxq "$1"; }
 
 check "apply: remote merged deleted" '! in_remote feature/merged'
 check "apply: local merged deleted" '! in_local feature/merged'
-for b in main production dev release/1.0 staging-eu keep/me feature/active feature/fresh; do
+check "apply: remote fresh branch deleted" '! in_remote feature/fresh'
+check "apply: local fresh branch deleted" '! in_local feature/fresh'
+for b in main production dev release/1.0 staging-eu keep/me feature/active; do
   check "apply: remote $b kept" "in_remote '$b'"
 done
 check "apply: local gone branch kept" 'in_local feature/gone'
@@ -102,6 +110,8 @@ worktrees=$(git worktree list --porcelain)
 check "apply: merged worktree removed" '[ ! -d "$work/wt-merged" ] && ! in_local feature/wt-merged'
 check "apply: dirty worktree kept" '[ -f "$work/wt-dirty/untracked" ] && in_local feature/wt-dirty'
 check "apply: locked worktree kept" '[ -d "$work/wt-locked" ] && in_local feature/wt-locked'
+check "apply: empty worktree removed" '[ ! -d "$work/wt-empty" ] && ! in_local feature/wt-empty'
+check "apply: dirty empty worktree kept" '[ -f "$work/wt-empty-dirty/untracked" ] && in_local feature/wt-empty-dirty'
 check "apply: stale worktree pruned" '! printf "%s\n" "$worktrees" | grep -q wt-stale'
 check "apply: worktree restore logged" 'grep -q "^git worktree add .*wt-merged feature/wt-merged$" .git/prune-branches.log'
 
