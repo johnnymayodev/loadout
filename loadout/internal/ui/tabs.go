@@ -13,6 +13,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/johnnymayodev/loadout/loadout/internal/catalog"
+	"github.com/johnnymayodev/loadout/loadout/internal/skill"
 )
 
 // The tabbed program behind bare loadout: a Catalog tab that downloads,
@@ -47,6 +48,11 @@ type CatalogEntry struct {
 	LocalEdits  bool
 	Unmanaged   bool   // not installed, but its path exists in the store
 	Unavailable string // why it cannot be downloaded; "" when it can
+
+	// Usage is how to use the skill, from its SKILL.md metadata.
+	Usage string
+	// Requires names the skills this one needs (source and store copies).
+	Requires []string
 }
 
 // CatalogRequest is the pending Catalog marks, as item IDs.
@@ -121,6 +127,8 @@ var (
 	keyUpdate    = key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "update"))
 	keyUpdateAll = key.NewBinding(key.WithKeys("U"), key.WithHelp("U", "update all"))
 	keyAnyBack   = key.NewBinding(key.WithKeys("any"), key.WithHelp("any key", "back"))
+	keyUsage     = key.NewBinding(key.WithKeys("h"), key.WithHelp("h", "how to use"))
+	keyAnyClose  = key.NewBinding(key.WithKeys("any"), key.WithHelp("any key", "close"))
 )
 
 // Help-only bindings for the tabs' full help: wording that reads under a
@@ -160,16 +168,22 @@ func actionsGroup(actions ...key.Binding) helpGroup {
 type catalogKeys struct{}
 
 func (catalogKeys) ShortHelp() []key.Binding {
-	return []key.Binding{keyMove, keyToggle, keyUpdate, keyUpdateAll, keyReview, keyTabNext, keyQuitTabs, keyHelp}
+	return []key.Binding{keyMove, keyToggle, keyUpdate, keyUpdateAll, keyUsage, keyReview, keyTabNext, keyQuitTabs, keyHelp}
 }
 
 func (catalogKeys) groups() []helpGroup {
 	return []helpGroup{
-		navigateGroup(helpItems),
+		navigateGroup(helpItems, keyUsage),
 		{"Select", []key.Binding{helpCatalog, keyGroup, keyAll, keyNone, keyUpdate, keyUpdateAll}},
 		actionsGroup(keyReview, keyReset),
 	}
 }
+
+// usageKeys is the usage popup's help layout.
+type usageKeys struct{}
+
+func (usageKeys) ShortHelp() []key.Binding  { return []key.Binding{keyAnyClose} }
+func (usageKeys) FullHelp() [][]key.Binding { return [][]key.Binding{{keyAnyClose}} }
 
 // harnessKeys is the Harnesses tab's help layout.
 type harnessKeys struct{}
@@ -244,6 +258,7 @@ type tabsModel struct {
 	entries []CatalogEntry
 	marks   map[string]mark
 	cursor  int
+	usage   bool // the focused row's usage popup is open
 
 	review       Review
 	reviewOffset int
@@ -371,6 +386,10 @@ func (m *tabsModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.screen = screenTab
 		return m, m.reload()
 	}
+	if m.usage {
+		m.usage = false
+		return m, nil
+	}
 	if m.screen == screenReview {
 		return m.updateReview(msg, armed)
 	}
@@ -455,6 +474,10 @@ func (m *tabsModel) updateCatalog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if len(m.entries) == 0 {
 		return m, nil
 	}
+	if key.Matches(msg, keyUsage) {
+		m.usage = !m.loading && m.listErr == nil
+		return m, nil
+	}
 	switch {
 	case key.Matches(msg, keyUpward):
 		m.cursor = (m.cursor + len(m.entries) - 1) % len(m.entries)
@@ -476,17 +499,46 @@ func (m *tabsModel) updateCatalog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			delete(m.marks, e.ID)
 		case markNone:
 			if m.updatable(e) {
-				m.marks[e.ID] = markUpdate
+				m.markUpdates([]CatalogEntry{e})
 			}
 		}
 	case key.Matches(msg, keyUpdateAll):
+		var updates []CatalogEntry
 		for _, e := range m.entries {
 			if m.marks[e.ID] == markNone && m.updatable(e) {
-				m.marks[e.ID] = markUpdate
+				updates = append(updates, e)
 			}
 		}
+		m.markUpdates(updates)
 	}
 	return m, nil
+}
+
+// markUpdates marks entries to update, along with downloads of any skills
+// their new versions require. An update whose requirement cannot be
+// downloaded is left unmarked.
+func (m *tabsModel) markUpdates(entries []CatalogEntry) {
+	set := m.enabledSkills()
+	added := make(map[string]string)
+	var blocked []skill.Need
+	for _, e := range entries {
+		if isInstructions(e) {
+			m.marks[e.ID] = markUpdate
+			continue
+		}
+		next, more, refused := m.requires().Enable(set, []string{e.Name}, m.canEnable)
+		if len(refused) > 0 {
+			blocked = append(blocked, refused...)
+			continue
+		}
+		m.marks[e.ID] = markUpdate
+		set = next
+		for name, by := range more {
+			added[name] = by
+		}
+	}
+	m.applySkills(set)
+	m.status = dependencyStatus(added, nil, blocked)
 }
 
 func (m *tabsModel) updatable(e CatalogEntry) bool {
@@ -494,7 +546,18 @@ func (m *tabsModel) updatable(e CatalogEntry) bool {
 }
 
 // toggle flips a row between its current state and a download or delete.
+// A skill brings the skills it requires along, and a skill that another
+// selected skill requires stays selected.
 func (m *tabsModel) toggle(e CatalogEntry) {
+	if !isInstructions(e) {
+		switch {
+		case m.entrySelected(e):
+			m.deselectEntries([]CatalogEntry{e})
+		case m.entrySelectable(e):
+			m.selectEntries([]CatalogEntry{e})
+		}
+		return
+	}
 	switch {
 	case e.Installed && m.marks[e.ID] == markDelete:
 		delete(m.marks, e.ID)
@@ -518,26 +581,169 @@ func (m *tabsModel) entrySelected(e CatalogEntry) bool {
 	return m.marks[e.ID] == markInstall
 }
 
+// selectEntries selects every selectable entry, with the skills each one
+// requires. A skill whose requirement cannot be downloaded stays unselected.
 func (m *tabsModel) selectEntries(entries []CatalogEntry) {
+	set := m.enabledSkills()
+	chosen := make(map[string]bool)
+	added := make(map[string]string)
+	var blocked []skill.Need
 	for _, e := range entries {
+		if isInstructions(e) {
+			switch {
+			case e.Installed && m.marks[e.ID] == markDelete:
+				delete(m.marks, e.ID)
+			case !e.Installed && m.src != nil && e.Unavailable == "":
+				m.marks[e.ID] = markInstall
+			}
+			continue
+		}
+		if m.entrySelected(e) || !m.entrySelectable(e) {
+			continue
+		}
+		next, more, refused := m.requires().Enable(set, []string{e.Name}, m.canEnable)
+		if len(refused) > 0 {
+			blocked = append(blocked, refused...)
+			continue
+		}
+		set = next
+		chosen[e.Name] = true
+		for name, by := range more {
+			added[name] = by
+		}
+	}
+	for name := range chosen {
+		delete(added, name)
+	}
+	m.applySkills(set)
+	m.status = dependencyStatus(added, nil, blocked)
+}
+
+// deselectEntries deselects every entry, except skills that a selected
+// skill still requires.
+func (m *tabsModel) deselectEntries(entries []CatalogEntry) {
+	var names []string
+	for _, e := range entries {
+		if isInstructions(e) {
+			switch {
+			case e.Installed:
+				m.marks[e.ID] = markDelete
+			case m.marks[e.ID] == markInstall:
+				delete(m.marks, e.ID)
+			}
+			continue
+		}
+		if m.entrySelected(e) {
+			names = append(names, e.Name)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	set := m.enabledSkills()
+	next, kept := m.requires().Disable(set, names)
+	m.applySkills(next)
+	if len(names) == 1 && kept[names[0]] != "" {
+		m.status = fmt.Sprintf("%s is required by %s; deselect %s first.",
+			names[0], joinNames(m.requires().Dependents(next, names[0])), pronoun(m.requires().Dependents(next, names[0])))
+		return
+	}
+	m.status = dependencyStatus(nil, kept, nil)
+}
+
+func isInstructions(e CatalogEntry) bool { return e.Group == "instructions" }
+
+// requires maps each skill row's name to the skills it requires.
+func (m *tabsModel) requires() skill.Requires {
+	r := make(skill.Requires)
+	for _, e := range m.entries {
+		if !isInstructions(e) && len(e.Requires) > 0 {
+			r[e.Name] = e.Requires
+		}
+	}
+	return r
+}
+
+// enabledSkills is the names of the skills that will be in the store once
+// the marks apply.
+func (m *tabsModel) enabledSkills() map[string]bool {
+	set := make(map[string]bool)
+	for _, e := range m.entries {
+		if !isInstructions(e) && m.entrySelected(e) {
+			set[e.Name] = true
+		}
+	}
+	return set
+}
+
+// canEnable reports whether the named skill can be selected: it is a row
+// that is installed or can be downloaded.
+func (m *tabsModel) canEnable(name string) bool {
+	for _, e := range m.entries {
+		if !isInstructions(e) && e.Name == name && m.entrySelectable(e) {
+			return true
+		}
+	}
+	return false
+}
+
+// applySkills sets the skill marks so exactly the skills in set will be in
+// the store. An update mark stays on a skill that remains.
+func (m *tabsModel) applySkills(set map[string]bool) {
+	for _, e := range m.entries {
+		if isInstructions(e) {
+			continue
+		}
+		want := set[e.Name]
 		switch {
-		case e.Installed && m.marks[e.ID] == markDelete:
+		case e.Installed && want && m.marks[e.ID] == markDelete:
 			delete(m.marks, e.ID)
-		case !e.Installed && m.src != nil && e.Unavailable == "":
+		case e.Installed && !want:
+			m.marks[e.ID] = markDelete
+		case !e.Installed && want && m.src != nil && e.Unavailable == "":
 			m.marks[e.ID] = markInstall
+		case !e.Installed && !want && m.marks[e.ID] == markInstall:
+			delete(m.marks, e.ID)
 		}
 	}
 }
 
-func (m *tabsModel) deselectEntries(entries []CatalogEntry) {
-	for _, e := range entries {
-		switch {
-		case e.Installed:
-			m.marks[e.ID] = markDelete
-		case m.marks[e.ID] == markInstall:
-			delete(m.marks, e.ID)
-		}
+// dependencyStatus explains what a selection change did because of
+// required skills: skills it added, skills it kept, and selections it
+// refused.
+func dependencyStatus(added, kept map[string]string, blocked []skill.Need) string {
+	var parts []string
+	if len(added) > 0 {
+		parts = append(parts, "Also selected "+skill.DescribeNeeds(added)+".")
 	}
+	if len(kept) > 0 {
+		parts = append(parts, "Kept "+skill.DescribeNeeds(kept)+".")
+	}
+	if len(blocked) > 0 {
+		b := blocked[0]
+		parts = append(parts, fmt.Sprintf("Can't select %s: it requires %s, which is not available.", b.By, b.Name))
+	}
+	return strings.Join(parts, " ")
+}
+
+// joinNames renders names as "a", "a and b", or "a, b, and c".
+func joinNames(names []string) string {
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	case 2:
+		return names[0] + " and " + names[1]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + ", and " + names[len(names)-1]
+}
+
+func pronoun(names []string) string {
+	if len(names) == 1 {
+		return "it"
+	}
+	return "them"
 }
 
 func (m *tabsModel) toggleGroup(group string) {
@@ -630,7 +836,9 @@ func (m *tabsModel) updateHarness(msg tea.KeyPressMsg, armed, atTop bool) (tea.M
 		}
 	}
 
+	w.status = ""
 	w.handleKey(msg)
+	m.status = w.status
 	switch {
 	case w.err != nil:
 		m.err = w.err
@@ -737,6 +945,9 @@ func (m *tabsModel) View() tea.View {
 		subtitle = "Download, update, or delete items in your store."
 		sections = m.catalogSections(t, inner)
 		keys = catalogKeys{}
+		if m.usage {
+			keys = usageKeys{}
+		}
 	case m.tab == TabSettings:
 		subtitle = "Choose where your store lives and which repository the Catalog uses."
 		sections = m.settingsSections(t, inner)
@@ -761,9 +972,69 @@ func (m *tabsModel) View() tea.View {
 	if m.status != "" {
 		sections = append(sections, "", t.accent.Width(inner).Render(m.status))
 	}
-	v := tea.NewView(t.tabCard(pad, inner, m.tabBar(t), subtitle, sections, wrappedHelp(t, hm, keys, inner)))
+	card := t.tabCard(pad, inner, m.tabBar(t), subtitle, sections, wrappedHelp(t, hm, keys, inner))
+	if m.usage && m.tab == TabCatalog && m.screen == screenTab && m.cursor < len(m.entries) {
+		card = overlay(card, m.usagePopup(t, inner))
+	}
+	v := tea.NewView(card)
 	v.AltScreen = true
 	return v
+}
+
+// overlay draws popup centered over base.
+func overlay(base, popup string) string {
+	bw, bh := lipgloss.Width(base), lipgloss.Height(base)
+	pw, ph := lipgloss.Width(popup), lipgloss.Height(popup)
+	c := lipgloss.NewCanvas(max(bw, pw), max(bh, ph))
+	c.Compose(lipgloss.NewCompositor(
+		lipgloss.NewLayer(base),
+		lipgloss.NewLayer(popup).X(max(0, (bw-pw)/2)).Y(max(0, (bh-ph)/2)).Z(1),
+	))
+	return c.Render()
+}
+
+// usagePopup renders the focused row's "how to use" note: its usage text,
+// the skills it requires, and the selected skills that require it.
+func (m *tabsModel) usagePopup(t theme, inner int) string {
+	e := m.entries[m.cursor]
+	width := min(64, inner-4)
+	if width < 20 {
+		width = 20
+	}
+	body := t.bold.Render(e.Name) + t.faint.Render("  "+e.Group)
+	usage := e.Usage
+	switch {
+	case isInstructions(e):
+		usage = "Your global instructions. Every harness loads them through a link; edit them in the store or the source."
+	case usage == "":
+		usage = "No usage notes for this skill."
+	}
+	body += "\n\n" + lipgloss.NewStyle().Width(width).Render(usage)
+	if len(e.Requires) > 0 {
+		body += "\n\n" + lipgloss.NewStyle().Width(width).Render(t.faint.Render("Requires: ")+strings.Join(e.Requires, ", "))
+	}
+	if !isInstructions(e) {
+		if by := m.requires().Dependents(m.allSkills(), e.Name); len(by) > 0 {
+			body += "\n" + lipgloss.NewStyle().Width(width).Render(t.faint.Render("Required by: ")+strings.Join(by, ", "))
+		}
+	}
+	body += "\n\n" + t.faint.Render("any key to close")
+	return lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(t.accent.GetForeground()).
+		Padding(0, 1).
+		Render(body)
+}
+
+// allSkills is the name of every skill row.
+func (m *tabsModel) allSkills() map[string]bool {
+	set := make(map[string]bool)
+	for _, e := range m.entries {
+		if !isInstructions(e) {
+			set[e.Name] = true
+		}
+	}
+	return set
 }
 
 // wrappedHelp renders the short help across as many lines as it needs, so
@@ -1055,6 +1326,8 @@ func (m *tabsModel) catalogDetails() string {
 		return "Installed, but the source no longer offers it."
 	case e.Unmanaged:
 		return "Present in the store but not managed (download adopts it if identical)."
+	case len(e.Requires) > 0:
+		return "Requires " + strings.Join(e.Requires, ", ") + "."
 	}
 	return ""
 }

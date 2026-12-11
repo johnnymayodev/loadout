@@ -276,9 +276,24 @@ func TestLocalCatalogOfThisRepository(t *testing.T) {
 	if len(items) < 2 || items[0].ID != "instructions" || items[1].Kind != Skill {
 		t.Fatalf("catalog of the repository = %+v", items)
 	}
+	names := make(map[string]bool)
+	for _, it := range items {
+		names[it.Name] = true
+	}
 	for _, it := range items {
 		if it.Unavailable != "" {
 			t.Errorf("%s is unavailable: %s", it.ID, it.Unavailable)
+		}
+		if it.Kind != Skill {
+			continue
+		}
+		if it.Meta.Usage == "" {
+			t.Errorf("%s has no metadata.usage", it.ID)
+		}
+		for _, req := range it.Meta.Requires {
+			if !names[req] {
+				t.Errorf("%s requires %s, which is not in the catalog", it.ID, req)
+			}
 		}
 	}
 }

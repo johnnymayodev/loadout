@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/term"
@@ -736,7 +737,8 @@ func installedSkill(ctx harness.Context, name string) (s skill.Skill, installed 
 	return skill.Skill{}, installed, false, nil
 }
 
-// skillsLinkFlow links one installed skill into every supported harness.
+// skillsLinkFlow links one installed skill, and the skills it requires, into
+// every supported harness.
 func skillsLinkFlow(ctx harness.Context, p ui.Prompter, name string) error {
 	s, installed, found, err := installedSkill(ctx, name)
 	if err != nil {
@@ -749,7 +751,11 @@ func skillsLinkFlow(ctx harness.Context, p ui.Prompter, name string) error {
 	if !found {
 		return fmt.Errorf("skill not installed: %s", name)
 	}
-	cells := skillCells([]skill.Skill{s}, ctx.Harnesses, true)
+	skills, err := withRequired(s, installed.Skills)
+	if err != nil {
+		return err
+	}
+	cells := skillCells(skills, ctx.Harnesses, true)
 	skillsPlan, err := plan.SkillLinks(cells)
 	if err != nil {
 		return err
@@ -777,14 +783,18 @@ func skillsLinkFlow(ctx harness.Context, p ui.Prompter, name string) error {
 }
 
 // skillsUnlinkFlow removes one installed skill's managed links. Reserved
-// names can still be cleaned up.
+// names can still be cleaned up. It refuses while a skill that requires it is
+// linked in one of the harnesses.
 func skillsUnlinkFlow(ctx harness.Context, p ui.Prompter, name string) error {
-	s, _, found, err := installedSkill(ctx, name)
+	s, installed, found, err := installedSkill(ctx, name)
 	if err != nil {
 		return err
 	}
 	if !found {
 		return fmt.Errorf("skill not installed: %s", name)
+	}
+	if err := checkNoLinkedDependents(ctx, name, installed.Skills); err != nil {
+		return err
 	}
 	cells := skillCells([]skill.Skill{s}, ctx.Harnesses, false)
 	skillsPlan, err := plan.SkillUnlinks(cells)
@@ -813,6 +823,58 @@ func skillsUnlinkFlow(ctx harness.Context, p ui.Prompter, name string) error {
 	return plan.RemoveManagedSkillLinks(skillsPlan.ToRemove, ctx, p.Out, p.Err)
 }
 
+// withRequired returns s and every installed skill it requires, directly or
+// through other required skills. A required skill that is not installed is
+// an error.
+func withRequired(s skill.Skill, installed []skill.Skill) ([]skill.Skill, error) {
+	byName := make(map[string]skill.Skill, len(installed))
+	for _, other := range installed {
+		byName[other.Name] = other
+	}
+	requires := skill.LoadRequires(installed)
+	var skills, missing []string
+	for _, name := range requires.Closure([]string{s.Name}) {
+		if _, ok := byName[name]; ok {
+			skills = append(skills, name)
+		} else {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("%s requires %s, which is not installed; download it in the Catalog first", s.Name, strings.Join(missing, ", "))
+	}
+	out := make([]skill.Skill, 0, len(skills))
+	for _, name := range skills {
+		out = append(out, byName[name])
+	}
+	return out, nil
+}
+
+// checkNoLinkedDependents fails when an installed skill that requires name
+// has a managed link in one of the harnesses.
+func checkNoLinkedDependents(ctx harness.Context, name string, installed []skill.Skill) error {
+	requires := skill.LoadRequires(installed)
+	var linked []string
+	for _, other := range installed {
+		if !slices.Contains(requires[other.Name], name) {
+			continue
+		}
+		for _, h := range ctx.Harnesses {
+			state, err := harness.TargetState(filepath.Join(h.SkillsDir, other.Name), other.SourceDir)
+			if err != nil {
+				return err
+			}
+			if state == harness.Managed {
+				linked = append(linked, fmt.Sprintf("%s (in %s)", other.Name, h.Name))
+			}
+		}
+	}
+	if len(linked) > 0 {
+		return fmt.Errorf("%s is required by %s; unlink those first", name, strings.Join(linked, ", "))
+	}
+	return nil
+}
+
 // buildSkillsMatrix classifies every item/harness cell and selects the
 // destinations that are already managed. With instructions set, the first
 // row is the instructions; a harness without an instructions target shows
@@ -823,6 +885,7 @@ func buildSkillsMatrix(ctx harness.Context, instructions bool, skills []skill.Sk
 		Harnesses: harnesses,
 		Cells:     make(map[string]ui.MatrixCell),
 		Initial:   make(map[string]bool),
+		Requires:  skill.LoadRequires(skills),
 	}
 	if instructions {
 		matrix.Skills = append(matrix.Skills, ui.InstructionsRow)

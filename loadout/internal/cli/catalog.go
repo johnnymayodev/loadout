@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/johnnymayodev/loadout/loadout/internal/catalog"
 	"github.com/johnnymayodev/loadout/loadout/internal/config"
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
+	"github.com/johnnymayodev/loadout/loadout/internal/skill"
 	"github.com/johnnymayodev/loadout/loadout/internal/store"
 	"github.com/johnnymayodev/loadout/loadout/internal/ui"
 )
@@ -260,8 +262,13 @@ func catalogEntries(ctx harness.Context, src *catalog.Source) ([]ui.CatalogEntry
 		}
 		source, inSource := offered[it.ID]
 		entry.Unavailable = source.Unavailable
+		entry.Usage = source.Meta.Usage
+		entry.Requires = source.Meta.Requires
 
 		if installed, ok := manifest.Find(it.ID); ok {
+			if it.Kind == catalog.Skill {
+				mergeStoreMeta(&entry, ctx.Store)
+			}
 			entry.Installed = true
 			entry.NotInSource = src != nil && !inSource
 			entry.Update = inSource && source.Unavailable == "" && source.Hash != installed.Hash
@@ -279,6 +286,25 @@ func catalogEntries(ctx harness.Context, src *catalog.Source) ([]ui.CatalogEntry
 		entries = append(entries, entry)
 	}
 	return entries, nil
+}
+
+// mergeStoreMeta adds the installed copy's metadata to a skill entry: its
+// usage note when the source has none, and its required skills, so a skill
+// stays protected by what the store copy needs as well as what the source
+// copy does.
+func mergeStoreMeta(entry *ui.CatalogEntry, storeRoot string) {
+	meta, err := skill.ReadMeta(os.DirFS(storeRoot), entry.ID)
+	if err != nil {
+		return
+	}
+	if entry.Usage == "" {
+		entry.Usage = meta.Usage
+	}
+	for _, name := range meta.Requires {
+		if !slices.Contains(entry.Requires, name) {
+			entry.Requires = append(entry.Requires, name)
+		}
+	}
 }
 
 // catalogRows turns the entries into the --list table rows and notes.
