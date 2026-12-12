@@ -70,6 +70,11 @@ Some skills are copies or adaptations from these sources:
 - [pstack](https://github.com/cursor/plugins/tree/main/pstack) by [Lauren Tan - poteto](https://github.com/poteto)
 - [humanizer](https://github.com/blader/humanizer) by [blader](https://github.com/blader)
 - [skills](https://github.com/mattpocock/skills) by [Matt Pocock - mattpocock](https://github.com/mattpocock)
+- [deslop](https://github.com/cursor/plugins/tree/main/cursor-team-kit/skills/deslop) from [cursor/plugins](https://github.com/cursor/plugins)
+- [impeccable](https://github.com/pbakaus/impeccable) by [Paul Bakaus - pbakaus](https://github.com/pbakaus)
+- [taste-skill](https://github.com/Leonxlnx/taste-skill) by [Leonxlnx](https://github.com/Leonxlnx)
+- [make-interfaces-feel-better](https://github.com/jakubkrehel/make-interfaces-feel-better) by [Jakub Krehel - jakubkrehel](https://github.com/jakubkrehel)
+- [skills](https://github.com/emilkowalski/skills) by [Emil Kowalski - emilkowalski](https://github.com/emilkowalski)
 
 ## License
 

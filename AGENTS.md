@@ -47,11 +47,12 @@ already loaded it globally.
 
 - Skills are grouped under `skills/<group>/<name>/SKILL.md`. The directory
   name is the skill name and must match the frontmatter `name`.
-- Groups sort skills by what they help with: `planning`, `development`,
-  `shipping`, `verification`, `writing`, and `other` for anything that fits
-  none of them. Add a group when several skills share a purpose none of these
-  cover. `loadout` offers every group in its Catalog; users choose which
-  skills to download and link.
+- Groups sort skills by what they help with: `design`, `development`,
+  `planning`, `shipping`, `verification`, `writing`, dedicated suites like
+  `emilkowalski` and `impeccable`, and `other` for anything that fits none of
+  them. Add a group when several skills share a purpose none of these cover.
+  `loadout` offers every group in its Catalog; users choose which skills to
+  download and link.
 - Skill names must be unique across all groups, because harness skill
   directories are flat. `loadout` shows a duplicate as unavailable.
 - Every skill's frontmatter has a `metadata` block with `usage`: one or two
