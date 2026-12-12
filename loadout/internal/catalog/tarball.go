@@ -24,7 +24,7 @@ const CodeloadURL = "https://codeload.github.com"
 // instructions file and skills are kept. Tests lower them.
 var (
 	maxArchiveBytes int64 = 256 << 20
-	maxKeptBytes    int64 = 32 << 20
+	maxKeptBytes    int64 = 128 << 20
 	maxFileBytes    int64 = 8 << 20
 )
 
