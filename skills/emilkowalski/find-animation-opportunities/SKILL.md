@@ -1,8 +1,9 @@
 ---
 name: find-animation-opportunities
 description: Search a codebase or UI for places that don't animate but should, and reject everything that shouldn't. Read-only; it proposes motion with exact values, it does not implement it. Use when the user asks "what could be animated here?" or wants to "make this feel more alive". For fixing existing animations, use improve-animations or review-animations instead.
+disable-model-invocation: true
 metadata:
-  usage: "Loads on its own when looking for places in an app that should animate. Finds high-value motion opportunities and filters out places that should stay static."
+  usage: "Run /find-animation-opportunities to find places in an app that should animate. Finds high-value motion opportunities and filters out places that should stay static."
 ---
 
 # Finding Animation Opportunities

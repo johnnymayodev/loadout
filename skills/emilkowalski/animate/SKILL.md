@@ -1,8 +1,9 @@
 ---
 name: animate
 description: Build an animation from scratch, making the decisions in the order that determines whether it feels right — should it animate at all, what purpose, which tool, which properties, which curve and duration, how it interrupts, how it exits. Writes the implementation. Use when asked to animate something, add motion, make a component feel alive, or build a transition. For critiquing existing motion use review-animations; for auditing a whole codebase use improve-animations.
+disable-model-invocation: true
 metadata:
-  usage: "Loads on its own when asked to animate a web component or add motion. Decides whether to animate, picks the tool, easing, and duration, and writes the implementation."
+  usage: "Run /animate when animating a web component or adding motion. Decides whether to animate, picks the tool, easing, and duration, and writes the implementation."
 ---
 
 # Building Animations

@@ -1,8 +1,9 @@
 ---
 name: improve-animations
 description: Survey a codebase's animation and motion code as a senior motion advisor, then produce a prioritized audit and self-contained implementation plans for other agents (or cheaper models) to execute. Read-only on source code — it plans improvements, it does not apply them. Use when the user asks to "improve the animations", "audit the motion", "make this app feel better", or wants a roadmap of animation fixes rather than a review of a single diff.
+disable-model-invocation: true
 metadata:
-  usage: "Loads on its own when auditing motion across a codebase. Produces a prioritized animation audit and self-contained implementation plans without editing source code."
+  usage: "Run /improve-animations to audit motion across a codebase. Produces a prioritized animation audit and self-contained implementation plans without editing source code."
 ---
 
 # Improving Animations

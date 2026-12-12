@@ -1,8 +1,9 @@
 ---
 name: prune-branches
 description: Safely delete merged branches, and branches with no commits of their own, locally and on the remote, and remove the worktrees that hold them, while keeping long-lived branches (main, dev, staging, production, release/*, and similar). Use when asked to prune, clean up, or delete old, stale, or merged branches or worktrees.
+disable-model-invocation: true
 metadata:
-  usage: "Ask to prune or clean up branches. It deletes merged and empty branches locally and on the remote, with their worktrees, and keeps long-lived ones like main."
+  usage: "Run /prune-branches to clean up branches. It deletes merged and empty branches locally and on the remote, with their worktrees, and keeps long-lived ones like main."
 ---
 
 # Prune Branches

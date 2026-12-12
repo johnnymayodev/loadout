@@ -2,8 +2,9 @@
 name: make-interfaces-feel-better
 description: >-
   Design engineering principles for making interfaces feel polished. Use when building UI components, reviewing frontend code, implementing animations, hover states, shadows, borders, typography, icons, micro-interactions, enter/exit animations, or any visual detail work. Supports quick and full review modes. Triggers on UI polish, design details, "make it feel better", "feels off", stagger animations, border radius, optical alignment, font smoothing, tabular numbers, image outlines, box shadows, icons, icon stroke weight, icon states, motion restraint.
+disable-model-invocation: true
 metadata:
-  usage: "Loads on its own when building or polishing UI details. Applies design-engineering rules for concentric radii, optical alignment, shadows, typography, icons, and restrained motion."
+  usage: "Run /make-interfaces-feel-better when building or polishing UI details. Applies design-engineering rules for concentric radii, optical alignment, shadows, typography, icons, and restrained motion."
 ---
 
 # Details that make interfaces feel better

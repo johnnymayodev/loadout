@@ -1,6 +1,7 @@
 ---
 name: release
 description: Release the next version of loadout end to end. Picks the version from the changes since the last tag, bumps run.sh through a release PR, merges it, pushes the tag, and merges the binaries PR. Use when the user says "release the next version", "cut a release", "ship a release", or "release vX.Y.Z".
+disable-model-invocation: true
 ---
 
 # Release loadout

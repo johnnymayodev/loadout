@@ -1,8 +1,9 @@
 ---
 name: impeccable
 description: "Use when the user wants to design, redesign, shape, critique, audit, polish, simplify, harden, animate, or otherwise improve a frontend interface: websites, landing pages, dashboards, product UI, components, forms, settings, onboarding, empty states, and native iOS or Android screens. Handles UX review, hierarchy, layout, typography, color, motion, UX copy, accessibility, responsive behavior, edge cases, and capturing or documenting design systems (DESIGN.md, tokens). Also for making bland UI bolder, loud UI quieter, or ambitious visual effects. Not for backend-only or non-UI tasks."
+disable-model-invocation: true
 metadata:
-  usage: "Loads on its own for UI design and review, or run /impeccable with a subcommand like init, critique, audit, polish, or bolder. Covers web and native craft end to end."
+  usage: "Run /impeccable for UI design and review, or with a subcommand like init, critique, audit, polish, or bolder. Covers web and native craft end to end."
   version: 4.13.8
 ---
 

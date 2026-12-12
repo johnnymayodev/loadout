@@ -1,8 +1,9 @@
 ---
 name: animation-vocabulary
 description: Reverse-lookup glossary that turns a vague description of a web animation or motion effect into its exact term ("the bouncy thing when a popover opens" → Pop in; "the iOS rubber-band scroll" → Rubber-banding). Use when the user asks "what's it called when…", or describes a motion effect without knowing its name and wants the right word to prompt an AI or designer with. For naming an effect, not designing or building one.
+disable-model-invocation: true
 metadata:
-  usage: "Loads on its own when you describe a motion effect vaguely or ask what an animation technique is called. Maps plain descriptions to exact CSS, Motion, or Web API terms."
+  usage: "Run /animation-vocabulary when describing a motion effect or asking what an animation technique is called. Maps plain descriptions to exact CSS, Motion, or Web API terms."
 ---
 
 # Animation Vocabulary

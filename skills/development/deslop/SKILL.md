@@ -1,8 +1,9 @@
 ---
 name: deslop
 description: Remove AI-generated code slop and clean up code style
+disable-model-invocation: true
 metadata:
-  usage: "Ask to deslop the branch or run /deslop before opening a PR. It checks your diff against main and strips unnecessary comments, defensive bloat, and type-bypass casts."
+  usage: "Run /deslop before opening a PR. It checks your diff against main and strips unnecessary comments, defensive bloat, and type-bypass casts."
 ---
 
 # Remove AI code slop
