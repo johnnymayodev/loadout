@@ -12,7 +12,7 @@ Never edit implementation files or the plan itself. Offer plan fixes instead of 
 
 ## 1. Gather
 
-1. Find the plan: the path the user gave, otherwise the newest incomplete plan in `.agents/plans/`. If
+1. Find the plan: the path the user gave, otherwise the newest incomplete plan in `.agents/plans/` (ignoring `archive/`). If
    it is still unclear, ask which plan.
 2. Read the whole plan, the repo's `AGENTS.override.md`, `AGENTS.md`, and `CLAUDE.md` (and local variants),
    and the current branch and working tree (`git branch --show-current`, `git status --short`).
@@ -57,7 +57,7 @@ Keep it short and easy to scan. No preamble, no repeating the plan back.
    - for a parallel stage, say to run each part in its own worktree or subagent, and list the files
      each part owns;
    - point to the plan's checks for those parts, and ask for the exact commands and results;
-   - ask the agent to update the plan's ledger and stop before the stage's human check, if it has one.
+   - ask the agent to update the plan's ledger and stop before the stage's human check, if it has one; for the final stage (once all parts are complete), also tell it to move the plan file to `.agents/plans/archive/` (creating the directory if needed).
 
    Don't repeat things that are already in the plan or the repo's agent instructions. Example:
 
