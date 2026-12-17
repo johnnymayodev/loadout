@@ -31,6 +31,12 @@ type MatrixCell struct {
 	State       harness.State
 	// Unavailable explains why this pair cannot be linked, or is "".
 	Unavailable string
+	// Copy is true when the harness holds copies rather than symlinks.
+	Copy bool
+	// Stale is true when the managed entry needs a sync: a copy that no
+	// longer matches the store, or an entry in the other form than its
+	// harness uses.
+	Stale bool
 }
 
 // Key is the cell's stable identity.
@@ -69,6 +75,8 @@ func matrixSymbol(cell MatrixCell, selected bool) string {
 	switch {
 	case cell.State == harness.Path || cell.State == harness.Symlink:
 		return "!"
+	case selected && cell.State == harness.Managed && cell.Stale:
+		return "↻"
 	case selected:
 		return "✓"
 	case cell.Unavailable != "":
@@ -185,7 +193,7 @@ func (m *wizard) renderSkillsMatrix(t theme, inner int) string {
 			switch {
 			case col == m.matrixCol && row == m.matrixRow:
 				cellText = t.accent.Render(padRight(symbol, colWidth))
-			case symbol == "✓":
+			case symbol == "✓" || symbol == "↻":
 				cellText = t.green.Render(padRight(symbol, colWidth))
 			case symbol == "!":
 				cellText = t.danger.Render(padRight(symbol, colWidth))
@@ -244,6 +252,8 @@ func (m *wizard) matrixDetails() string {
 		state = "existing path; not overwritten"
 	case cell.State == harness.Symlink:
 		state = "unrelated symlink; not overwritten"
+	case cell.State == harness.Managed && cell.Stale && m.matrixSelected[cell.Key()]:
+		state = "out of sync; will be resynced"
 	case cell.State == harness.Managed && m.matrixSelected[cell.Key()]:
 		state = "managed link; selected"
 		if cell.Unavailable != "" {
@@ -266,7 +276,7 @@ func (m *wizard) matrixStatus() string {
 		return ""
 	}
 	total := len(matrix.Cells)
-	selected, creates, removes, conflicts, unavailable := 0, 0, 0, 0, 0
+	selected, creates, syncs, removes, conflicts, unavailable := 0, 0, 0, 0, 0, 0
 	for key, cell := range matrix.Cells {
 		if !cell.Selectable() {
 			if cell.Unavailable != "" {
@@ -281,6 +291,8 @@ func (m *wizard) matrixStatus() string {
 		switch {
 		case m.matrixSelected[key] && cell.State == harness.Absent && cell.Unavailable == "":
 			creates++
+		case m.matrixSelected[key] && cell.State == harness.Managed && cell.Stale:
+			syncs++
 		case !m.matrixSelected[key] && cell.State == harness.Managed:
 			removes++
 		}
@@ -288,8 +300,11 @@ func (m *wizard) matrixStatus() string {
 	parts := []string{
 		fmt.Sprintf("Selected %d of %d", selected, total),
 		fmt.Sprintf("create %d", creates),
-		fmt.Sprintf("remove %d", removes),
 	}
+	if syncs > 0 {
+		parts = append(parts, fmt.Sprintf("sync %d", syncs))
+	}
+	parts = append(parts, fmt.Sprintf("remove %d", removes))
 	if conflicts > 0 {
 		parts = append(parts, fmt.Sprintf("conflicts %d", conflicts))
 	}
@@ -327,7 +342,14 @@ func RenderSkillsTable(matrix SkillsMatrix, ctx harness.Context, selected map[st
 		rows = append(rows, empty)
 	}
 
-	extra := []string{"Legend: ✓ managed  · absent  ! conflict  – unavailable"}
+	legend := "Legend: ✓ managed  · absent  ! conflict  – unavailable"
+	for _, cell := range matrix.Cells {
+		if cell.State == harness.Managed && cell.Stale {
+			legend = "Legend: ✓ managed  ↻ out of sync  · absent  ! conflict  – unavailable"
+			break
+		}
+	}
+	extra := []string{legend}
 
 	var notes []string
 	for _, skill := range matrix.Skills {

@@ -65,6 +65,57 @@ func TestManifestRoundTrip(t *testing.T) {
 	}
 }
 
+func TestManifestCopies(t *testing.T) {
+	dir := t.TempDir()
+	m := Manifest{Items: []Entry{{ID: InstructionsID, Hash: "sha256:00"}}}
+	m = m.WithCopy(Copy{Target: "/h/.gemini/AGENTS.md", ID: InstructionsID, Hash: "sha256:01"})
+	m = m.WithCopy(Copy{Target: "/h/.gemini/config/skills/why", ID: "skills/global/why", Hash: "sha256:02"})
+	m = m.WithCopy(Copy{Target: "/h/.gemini/AGENTS.md", ID: InstructionsID, Hash: "sha256:03"})
+	if err := SaveManifest(dir, m); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Copies) != 2 {
+		t.Fatalf("copies = %+v, want 2 (a repeated target replaces its record)", got.Copies)
+	}
+	if c, ok := got.FindCopy("/h/.gemini/AGENTS.md"); !ok || c.Hash != "sha256:03" {
+		t.Errorf("FindCopy = %+v, %v", c, ok)
+	}
+	if copies := got.CopiesOf("skills/global/why"); len(copies) != 1 {
+		t.Errorf("CopiesOf = %+v", copies)
+	}
+	// Dropping an item keeps the copies; they are removed one by one.
+	if next := got.WithoutItem(InstructionsID); len(next.Items) != 0 || len(next.Copies) != 2 {
+		t.Errorf("WithoutItem = %+v", next)
+	}
+	if next := got.WithoutCopy("/h/.gemini/AGENTS.md"); len(next.Copies) != 1 {
+		t.Errorf("WithoutCopy = %+v", next.Copies)
+	}
+}
+
+func TestItemID(t *testing.T) {
+	dir := "/store"
+	cases := map[string]struct {
+		id string
+		ok bool
+	}{
+		"/store/AGENTS.global.md":         {InstructionsID, true},
+		"/store/skills/global/why":        {"skills/global/why", true},
+		"/store/skills/global":            {"", false},
+		"/elsewhere/skills/global/why":    {"", false},
+		"/store/skills/global/why/nested": {"", false},
+	}
+	for path, want := range cases {
+		id, ok := ItemID(dir, path)
+		if id != want.id || ok != want.ok {
+			t.Errorf("ItemID(%q) = %q, %v; want %q, %v", path, id, ok, want.id, want.ok)
+		}
+	}
+}
+
 func TestLoadManifestRejectsInvalidFiles(t *testing.T) {
 	cases := map[string]struct {
 		contents string
@@ -75,6 +126,9 @@ func TestLoadManifestRejectsInvalidFiles(t *testing.T) {
 		"escaping id":   {`{"items":[{"id":"skills/../../etc","source":"x","hash":"y"}]}`, `invalid item id: "skills/../../etc"`},
 		"bad prefix":    {`{"items":[{"id":"other/global/why","source":"x","hash":"y"}]}`, `invalid item id: "other/global/why"`},
 		"duplicate":     {`{"items":[{"id":"instructions"},{"id":"instructions"}]}`, `duplicate item "instructions"`},
+		"relative copy": {`{"items":[],"copies":[{"target":"rel/AGENTS.md","id":"instructions","hash":"y"}]}`, "copy target must be a clean absolute path"},
+		"bad copy id":   {`{"items":[],"copies":[{"target":"/h/AGENTS.md","id":"skills/../x","hash":"y"}]}`, `invalid item id: "skills/../x"`},
+		"repeat copy":   {`{"items":[],"copies":[{"target":"/h/a","id":"instructions"},{"target":"/h/a","id":"instructions"}]}`, `duplicate copy "/h/a"`},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

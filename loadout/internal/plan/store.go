@@ -26,8 +26,10 @@ type StoreChange struct {
 	// LocalEdits is true when an update or delete would discard changes made
 	// to the store copy after it was installed.
 	LocalEdits bool
-	// Links are the managed harness links a delete removes first.
+	// Links are the managed harness links and copies a delete removes first.
 	Links []linkTarget
+	// Copies are the managed harness copies an update re-copies afterwards.
+	Copies []linkTarget
 	// Untouched are same-named harness destinations that are not managed
 	// links into the item; a delete reports and keeps them.
 	Untouched []string
@@ -144,6 +146,9 @@ func Store(ctx harness.Context, src *catalog.Source, req StoreRequest) (StorePla
 			return p, err
 		}
 		change.Item = it
+		for _, c := range manifest.CopiesOf(id) {
+			change.Copies = append(change.Copies, linkTarget{Source: change.Path, Target: c.Target, Directory: id != store.InstructionsID, Copy: true})
+		}
 		if it.Hash == entry.Hash && !change.LocalEdits {
 			p.UpToDate = append(p.UpToDate, change)
 			continue
@@ -160,7 +165,7 @@ func Store(ctx harness.Context, src *catalog.Source, req StoreRequest) (StorePla
 		if err != nil {
 			return p, err
 		}
-		if err := planDeleteLinks(ctx, &change); err != nil {
+		if err := planDeleteLinks(ctx, Ledger{dir: ctx.Store, m: &manifest}, &change); err != nil {
 			return p, err
 		}
 		p.Delete = append(p.Delete, change)
@@ -182,8 +187,9 @@ func installedChange(storeDir string, entry store.Entry) (StoreChange, error) {
 	return StoreChange{ID: entry.ID, Path: path, LocalEdits: edited}, nil
 }
 
-// planDeleteLinks finds every harness destination that links to the item.
-func planDeleteLinks(ctx harness.Context, change *StoreChange) error {
+// planDeleteLinks finds every harness destination that links to the item or
+// holds a recorded copy of it.
+func planDeleteLinks(ctx harness.Context, ledger Ledger, change *StoreChange) error {
 	var targets []string
 	directory := change.ID != store.InstructionsID
 	for _, h := range ctx.Harnesses {
@@ -201,13 +207,13 @@ func planDeleteLinks(ctx harness.Context, change *StoreChange) error {
 			continue
 		}
 		seen[target] = true
-		state, err := harness.TargetState(target, change.Path)
+		status, err := ledger.Status(target, change.Path, false)
 		if err != nil {
 			return err
 		}
-		switch state {
+		switch status.State {
 		case harness.Managed:
-			change.Links = append(change.Links, linkTarget{Source: change.Path, Target: target, Directory: directory})
+			change.Links = append(change.Links, linkTarget{Source: change.Path, Target: target, Directory: directory, Copy: status.Copy})
 		case harness.Absent:
 		default:
 			change.Untouched = append(change.Untouched, target)
@@ -241,7 +247,7 @@ func ApplyStore(p StorePlan, ctx harness.Context, stdout, stderr io.Writer) erro
 	}
 	add(p.Install, func(c StoreChange, m *store.Manifest) error { return applyInstall(p, c, m, ctx, stdout) })
 	add(p.Adopt, func(c StoreChange, m *store.Manifest) error { return applyAdopt(p, c, m, ctx, stdout) })
-	add(p.Update, func(c StoreChange, m *store.Manifest) error { return applyUpdate(p, c, m, ctx, stdout) })
+	add(p.Update, func(c StoreChange, m *store.Manifest) error { return applyUpdate(p, c, m, ctx, stdout, stderr) })
 	add(p.Delete, func(c StoreChange, m *store.Manifest) error { return applyDelete(p, c, m, ctx, stdout, stderr) })
 
 	for _, s := range steps {
@@ -294,7 +300,10 @@ func applyAdopt(p StorePlan, c StoreChange, m *store.Manifest, ctx harness.Conte
 	return nil
 }
 
-func applyUpdate(p StorePlan, c StoreChange, m *store.Manifest, ctx harness.Context, stdout io.Writer) error {
+// applyUpdate swaps in the new item, then re-copies its managed copies. A
+// failed re-copy does not undo the update; it is reported, and a sync retries
+// it.
+func applyUpdate(p StorePlan, c StoreChange, m *store.Manifest, ctx harness.Context, stdout, stderr io.Writer) error {
 	tmp, err := makeStoreTemp(p.Store)
 	if err != nil {
 		return err
@@ -319,27 +328,35 @@ func applyUpdate(p StorePlan, c StoreChange, m *store.Manifest, ctx harness.Cont
 		return restore(old, c.Path, err)
 	}
 	fmt.Fprintf(stdout, "updated %s\n", harness.DisplayPath(c.Path, ctx.Home))
+
+	ledger := Ledger{dir: p.Store, m: m}
+	for _, item := range c.Copies {
+		if err := syncTarget(item, ledger, ctx, stdout); err != nil {
+			fmt.Fprintf(stderr, "could not re-copy %s: %v; run `loadout sync` to retry.\n", harness.DisplayPath(item.Target, ctx.Home), err)
+		}
+	}
 	return nil
 }
 
 func applyDelete(p StorePlan, c StoreChange, m *store.Manifest, ctx harness.Context, stdout, stderr io.Writer) error {
+	ledger := Ledger{dir: p.Store, m: m}
 	var removed []linkTarget
 	relink := func(cause error) error {
 		if len(removed) == 0 {
 			return cause
 		}
-		return errors.Join(cause, createTargets(removed, ctx, stdout, stderr))
+		return errors.Join(cause, createTargets(removed, ledger, ctx, stdout, stderr))
 	}
 
 	for _, link := range c.Links {
-		state, err := harness.TargetState(link.Target, link.Source)
+		status, err := ledger.Status(link.Target, link.Source, link.Copy)
 		if err != nil {
 			return relink(err)
 		}
-		if err := removeTarget(link, ctx, stdout); err != nil {
+		if err := removeTarget(link, ledger, ctx, stdout); err != nil {
 			return relink(err)
 		}
-		if state == harness.Managed {
+		if status.State == harness.Managed {
 			removed = append(removed, link)
 		}
 	}
@@ -357,12 +374,7 @@ func applyDelete(p StorePlan, c StoreChange, m *store.Manifest, ctx harness.Cont
 	if err := rename(c.Path, old); err != nil && !harness.MissingPath(err) {
 		return relink(err)
 	}
-	next := store.Manifest{}
-	for _, e := range m.Items {
-		if e.ID != c.ID {
-			next.Items = append(next.Items, e)
-		}
-	}
+	next := m.WithoutItem(c.ID)
 	if err := store.SaveManifest(p.Store, next); err != nil {
 		return relink(restore(old, c.Path, err))
 	}
@@ -406,12 +418,7 @@ func restore(old, path string, cause error) error {
 }
 
 func saveEntry(p StorePlan, c StoreChange, m *store.Manifest) error {
-	next := store.Manifest{}
-	for _, e := range m.Items {
-		if e.ID != c.ID {
-			next.Items = append(next.Items, e)
-		}
-	}
+	next := m.WithoutItem(c.ID)
 	next.Items = append(next.Items, store.Entry{ID: c.ID, Source: p.Source, Hash: c.Item.Hash})
 	if err := store.SaveManifest(p.Store, next); err != nil {
 		return err

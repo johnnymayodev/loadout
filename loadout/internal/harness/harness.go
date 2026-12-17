@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -32,6 +33,10 @@ type Harness struct {
 	SkillsDir   string
 	Executables []string
 	InstallDirs []string
+	// Copy is true when the harness receives copies of the store's items
+	// instead of symlinks into the store. It starts at the harness's default
+	// and the config can override it (see Context.WithCopy).
+	Copy bool
 }
 
 // Context is the resolved environment shared by every command: the home
@@ -221,6 +226,10 @@ func BuildContext(lookup LookupEnv, cwd, store string) (Context, error) {
 			Target:      filepath.Join(home, ".gemini", "AGENTS.md"),
 			SkillsDir:   filepath.Join(home, ".gemini", "config", "skills"),
 			Executables: []string{"agy", "antigravity"},
+			// Antigravity's file tools refuse to read through a symlink
+			// whose target is outside its own directories, so its skills
+			// and instructions must be real files.
+			Copy: true,
 			InstallDirs: []string{
 				filepath.Join(home, ".gemini", "antigravity"),
 				filepath.Join(home, ".gemini", "antigravity-cli"),
@@ -239,6 +248,30 @@ func BuildContext(lookup LookupEnv, cwd, store string) (Context, error) {
 		path:       path,
 		cwd:        cwd,
 	}, nil
+}
+
+// WithCopy returns a copy of the context whose harnesses use the given copy
+// overrides, by harness ID. An ID that names no harness is an error.
+func (c Context) WithCopy(overrides map[string]bool) (Context, error) {
+	harnesses := slices.Clone(c.Harnesses)
+	for id, copy := range overrides {
+		i := slices.IndexFunc(harnesses, func(h Harness) bool { return h.ID == id })
+		if i < 0 {
+			return Context{}, fmt.Errorf("copy: unknown harness %q (known: %s)", id, strings.Join(IDs(harnesses), ", "))
+		}
+		harnesses[i].Copy = copy
+	}
+	c.Harnesses = harnesses
+	return c, nil
+}
+
+// IDs returns the IDs of harnesses, in order.
+func IDs(harnesses []Harness) []string {
+	ids := make([]string, len(harnesses))
+	for i, h := range harnesses {
+		ids[i] = h.ID
+	}
+	return ids
 }
 
 // Cwd returns the working directory captured when the context was built.

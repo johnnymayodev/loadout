@@ -1,4 +1,6 @@
 Link plan:
+  Sync these managed destinations from the store (changes made to copies are overwritten):
+    ~/.gemini/AGENTS.md: copy of ~/.loadout/AGENTS.global.md
   Already linked:
     ~/.claude/CLAUDE.md -> ~/.loadout/AGENTS.global.md
     ~/.codex/AGENTS.md -> ~/.loadout/AGENTS.global.md
@@ -8,7 +10,5 @@ Link plan:
     ~/.grok/AGENTS.md -> ~/.loadout/AGENTS.global.md
     ~/.hermes/AGENTS.md -> ~/.loadout/AGENTS.global.md
     ~/.config/muse/AGENTS.md -> ~/.loadout/AGENTS.global.md
-    ~/.gemini/AGENTS.md -> ~/.loadout/AGENTS.global.md
-  No symlinks need to be created.
   Existing files and unrelated symlinks will not be overwritten.
-No changes made.
+Type "yes" to make the 1 change(s) listed above: Cancelled (no confirmation received). No changes made.

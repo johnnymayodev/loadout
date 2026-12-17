@@ -17,6 +17,8 @@ type SkillCell struct {
 	Target      string
 	// Unavailable explains why this pair cannot be linked, or is "".
 	Unavailable string
+	// Copy is true when the harness holds copies rather than symlinks.
+	Copy bool
 }
 
 // Key is the cell's stable identity across the UI and plan packages.
@@ -24,7 +26,10 @@ func (c SkillCell) Key() string { return skill.CellKey(c.Skill, c.HarnessID) }
 
 // SkillsPlan is the planned work for a set of skill/harness cells.
 type SkillsPlan struct {
-	ToCreate      []SkillCell
+	ToCreate []SkillCell
+	// ToSync are managed destinations to replace: a copy that no longer
+	// matches the store, or an entry in the other form than its harness uses.
+	ToSync        []SkillCell
 	ToRemove      []SkillCell
 	AlreadyLinked []SkillCell
 	AlreadyAbsent []SkillCell
@@ -32,22 +37,24 @@ type SkillsPlan struct {
 	Unavailable   []SkillCell
 }
 
-// SkillLinks plans symlink creation for every available cell. It refuses to
-// replace unrelated symlinks or existing paths.
-func SkillLinks(cells []SkillCell) (SkillsPlan, error) {
-	return planSkills(cells, nil, skillLinkAll)
+// SkillLinks plans a symlink or copy for every available cell, and a sync for
+// stale managed ones. It refuses to replace unrelated symlinks or existing
+// paths. storeDir holds the manifest that records copies.
+func SkillLinks(cells []SkillCell, storeDir string) (SkillsPlan, error) {
+	return planSkills(cells, nil, skillLinkAll, storeDir)
 }
 
-// SkillUnlinks plans removal of managed symlinks for every cell. Anything that
-// is not a managed symlink is left untouched, and the sources need not exist.
-func SkillUnlinks(cells []SkillCell) (SkillsPlan, error) {
-	return planSkills(cells, nil, skillUnlinkAll)
+// SkillUnlinks plans removal of managed symlinks and copies for every cell.
+// Anything else is left untouched, and the sources need not exist.
+func SkillUnlinks(cells []SkillCell, storeDir string) (SkillsPlan, error) {
+	return planSkills(cells, nil, skillUnlinkAll, storeDir)
 }
 
 // SkillReconcile builds the plan for a matrix selection: selected cells are
-// linked, deselected managed cells are removed, and conflicts stay untouched.
-func SkillReconcile(cells []SkillCell, selected map[string]bool) (SkillsPlan, error) {
-	return planSkills(cells, selected, skillReconcile)
+// linked or synced, deselected managed cells are removed, and conflicts stay
+// untouched.
+func SkillReconcile(cells []SkillCell, selected map[string]bool, storeDir string) (SkillsPlan, error) {
+	return planSkills(cells, selected, skillReconcile, storeDir)
 }
 
 type skillPlanMode int
@@ -58,8 +65,12 @@ const (
 	skillReconcile
 )
 
-func planSkills(cells []SkillCell, selected map[string]bool, mode skillPlanMode) (SkillsPlan, error) {
+func planSkills(cells []SkillCell, selected map[string]bool, mode skillPlanMode, storeDir string) (SkillsPlan, error) {
 	plan := SkillsPlan{}
+	ledger, err := LoadLedger(storeDir)
+	if err != nil {
+		return plan, err
+	}
 
 	// Deduplicate cells by identity, keeping the first occurrence.
 	seenCells := make(map[string]bool, len(cells))
@@ -89,6 +100,7 @@ func planSkills(cells []SkillCell, selected map[string]bool, mode skillPlanMode)
 	}
 
 	seenCreate := make(map[string]bool)
+	seenSync := make(map[string]bool)
 	seenRemove := make(map[string]bool)
 	seenLinked := make(map[string]bool)
 	seenAbsent := make(map[string]bool)
@@ -104,9 +116,19 @@ func planSkills(cells []SkillCell, selected map[string]bool, mode skillPlanMode)
 	}
 
 	for _, cell := range unique {
-		state, err := harness.TargetState(cell.Target, cell.Source)
+		status, err := ledger.Status(cell.Target, cell.Source, cell.Copy)
 		if err != nil {
 			return plan, err
+		}
+		state := status.State
+		// keep puts a managed cell that stays in AlreadyLinked or, when it
+		// is stale, in ToSync.
+		keep := func() {
+			if status.Stale {
+				appendOnce(&plan.ToSync, seenSync, cell)
+			} else {
+				appendOnce(&plan.AlreadyLinked, seenLinked, cell)
+			}
 		}
 		selectedHere := cellSelected(cell, selected, mode)
 
@@ -123,7 +145,7 @@ func planSkills(cells []SkillCell, selected map[string]bool, mode skillPlanMode)
 		case skillLinkAll:
 			switch state {
 			case harness.Managed:
-				appendOnce(&plan.AlreadyLinked, seenLinked, cell)
+				keep()
 			case harness.Absent:
 				appendOnce(&plan.ToCreate, seenCreate, cell)
 			case harness.Symlink:
@@ -144,7 +166,7 @@ func planSkills(cells []SkillCell, selected map[string]bool, mode skillPlanMode)
 			if selectedHere {
 				switch state {
 				case harness.Managed:
-					appendOnce(&plan.AlreadyLinked, seenLinked, cell)
+					keep()
 				case harness.Absent:
 					appendOnce(&plan.ToCreate, seenCreate, cell)
 				default:
@@ -155,6 +177,8 @@ func planSkills(cells []SkillCell, selected map[string]bool, mode skillPlanMode)
 			switch state {
 			case harness.Managed:
 				if _, claimed := selectedTargets[cell.Target]; claimed {
+					// The selected cell that claims this destination plans
+					// any sync.
 					appendOnce(&plan.AlreadyLinked, seenLinked, cell)
 					continue
 				}
@@ -181,30 +205,55 @@ func cellSelected(cell SkillCell, selected map[string]bool, mode skillPlanMode) 
 	}
 }
 
-// CreateSkillLinks creates the given symlinks, logging progress to stdout. On
-// failure it logs the stop position to stderr and returns the error.
+func skillTargets(cells []SkillCell) []linkTarget {
+	items := make([]linkTarget, 0, len(cells))
+	for _, cell := range cells {
+		items = append(items, linkTarget{Source: cell.Source, Target: cell.Target, Directory: true, Copy: cell.Copy})
+	}
+	return items
+}
+
+// CreateSkillLinks creates the given symlinks or copies, logging progress to
+// stdout. On failure it logs the stop position to stderr and returns the
+// error.
 func CreateSkillLinks(cells []SkillCell, ctx harness.Context, stdout, stderr io.Writer) error {
-	items := make([]linkTarget, 0, len(cells))
-	for _, cell := range cells {
-		items = append(items, linkTarget{Source: cell.Source, Target: cell.Target, Directory: true})
+	ledger, err := LoadLedger(ctx.Store)
+	if err != nil {
+		return err
 	}
-	return createTargets(items, ctx, stdout, stderr)
+	return createTargets(skillTargets(cells), ledger, ctx, stdout, stderr)
 }
 
-// RemoveManagedSkillLinks removes the given managed symlinks, logging progress
-// to stdout. Entries that are no longer managed symlinks are left untouched.
+// SyncSkillLinks replaces the given stale managed skill destinations,
+// logging progress to stdout.
+func SyncSkillLinks(cells []SkillCell, ctx harness.Context, stdout, stderr io.Writer) error {
+	ledger, err := LoadLedger(ctx.Store)
+	if err != nil {
+		return err
+	}
+	return syncTargets(skillTargets(cells), ledger, ctx, stdout, stderr)
+}
+
+// RemoveManagedSkillLinks removes the given managed symlinks and copies,
+// logging progress to stdout. Entries that are no longer managed are left
+// untouched.
 func RemoveManagedSkillLinks(cells []SkillCell, ctx harness.Context, stdout, stderr io.Writer) error {
-	items := make([]linkTarget, 0, len(cells))
-	for _, cell := range cells {
-		items = append(items, linkTarget{Source: cell.Source, Target: cell.Target})
+	ledger, err := LoadLedger(ctx.Store)
+	if err != nil {
+		return err
 	}
-	return removeTargets(items, ctx, stdout, stderr)
+	return removeTargets(skillTargets(cells), ledger, ctx, stdout, stderr)
 }
 
-// ApplySkills applies a skills plan, creating links before removing any
-// managed link so a failed addition cannot remove an existing link.
+// ApplySkills applies a skills plan, creating and syncing links before
+// removing any managed link so a failed addition cannot remove an existing
+// link.
 func ApplySkills(p SkillsPlan, ctx harness.Context, stdout, stderr io.Writer) error {
-	if err := CreateSkillLinks(p.ToCreate, ctx, stdout, stderr); err != nil {
+	err := CreateSkillLinks(p.ToCreate, ctx, stdout, stderr)
+	if err == nil {
+		err = SyncSkillLinks(p.ToSync, ctx, stdout, stderr)
+	}
+	if err != nil {
 		if len(p.ToRemove) > 0 {
 			fmt.Fprintln(stderr, "No planned managed links were removed because link creation did not finish.")
 		}

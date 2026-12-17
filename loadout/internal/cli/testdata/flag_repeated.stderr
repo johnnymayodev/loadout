@@ -5,6 +5,7 @@ usage:
   loadout --list [--all]           print the detected (or all) instruction targets
   loadout link                     preview and confirm linking all supported harnesses
   loadout unlink                   preview and confirm removal of managed links
+  loadout sync                     re-copy stale copies and fix each managed link's form, without prompting
   loadout skills [--all]           open the Harnesses tab (non-terminal: skills table)
   loadout skills --list [--all]    print the installed skills matrix
   loadout skills link <skill>      preview and confirm linking one skill

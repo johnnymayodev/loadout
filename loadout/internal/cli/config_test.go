@@ -236,3 +236,61 @@ func TestCatalogListEmptySourceMarksInstalledItems(t *testing.T) {
 		t.Errorf("exit %d, stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 }
+
+func TestCopyOverrideFromConfig(t *testing.T) {
+	home := t.TempDir()
+	sourceAndAllLinked(t, home)
+	path := config.Path(filepath.Join(home, ".config"))
+
+	// By default Antigravity copies, so its symlink would be out of sync.
+	if err := config.Save(path, config.Config{Copy: map[string]bool{"antigravity": false}}); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := runList(t, home, "sync")
+	if code != 0 || !strings.Contains(stdout, "Every managed symlink and copy is in sync.") {
+		t.Fatalf("sync with antigravity on symlinks: exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+
+	if err := config.Save(path, config.Config{Copy: map[string]bool{"nope": true}}); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr = runList(t, home, "sync")
+	if code != 1 || !strings.Contains(stderr, `copy: unknown harness "nope"`) {
+		t.Fatalf("unknown harness: exit %d, stderr:\n%s", code, stderr)
+	}
+}
+
+func TestSyncRecopiesEditedCopy(t *testing.T) {
+	home := t.TempDir()
+	writeSource(t, home)
+	if code, _, stderr := runList(t, home, "sync"); code != 0 {
+		t.Fatalf("sync: %s", stderr)
+	}
+	// Link every harness (Antigravity gets a copy), then edit the copy.
+	copyPath := filepath.Join(home, ".gemini", "AGENTS.md")
+	var stdout, stderr bytes.Buffer
+	code := cli.RunWith([]string{"link"}, cli.Options{
+		LookupEnv: lookupEnv(scenarioEnv(home)), Cwd: home,
+		Stdin: strings.NewReader("yes\n"), Stdout: &stdout, Stderr: &stderr,
+	})
+	if code != 0 {
+		t.Fatalf("link: %s", stderr.String())
+	}
+	mustWriteFile(t, copyPath, "edited by hand\n")
+
+	code, out, errOut := runList(t, home, "sync")
+	if code != 0 {
+		t.Fatalf("sync exit %d: %s", code, errOut)
+	}
+	if !strings.Contains(out, "re-copied ~/.gemini/AGENTS.md") {
+		t.Errorf("stdout:\n%s", out)
+	}
+	got, err := os.ReadFile(copyPath)
+	if err != nil || string(got) != "# Shared instructions\n" {
+		t.Errorf("copy = %q, %v", got, err)
+	}
+	code, out, _ = runList(t, home, "sync")
+	if code != 0 || !strings.Contains(out, "No changes made.") {
+		t.Errorf("second sync: exit %d\n%s", code, out)
+	}
+}

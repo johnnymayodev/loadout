@@ -39,9 +39,75 @@ type Entry struct {
 	Hash string `json:"hash"`
 }
 
-// Manifest is the store's record of installed items.
+// Copy records one copy of an item that loadout wrote into a harness. Only
+// recorded copies are ever overwritten or removed; any other file or
+// directory at a harness destination is left alone.
+type Copy struct {
+	// Target is the absolute harness destination.
+	Target string `json:"target"`
+	// ID is the item the copy was made from.
+	ID string `json:"id"`
+	// Hash is the content hash of what loadout wrote. A copy that no longer
+	// matches it was edited in place.
+	Hash string `json:"hash"`
+}
+
+// Manifest is the store's record of installed items and of the copies made
+// from them.
 type Manifest struct {
-	Items []Entry `json:"items"`
+	Items  []Entry `json:"items"`
+	Copies []Copy  `json:"copies,omitempty"`
+}
+
+// FindCopy returns the copy recorded at target.
+func (m Manifest) FindCopy(target string) (Copy, bool) {
+	for _, c := range m.Copies {
+		if c.Target == target {
+			return c, true
+		}
+	}
+	return Copy{}, false
+}
+
+// CopiesOf returns the copies recorded for the item with the given ID.
+func (m Manifest) CopiesOf(id string) []Copy {
+	var copies []Copy
+	for _, c := range m.Copies {
+		if c.ID == id {
+			copies = append(copies, c)
+		}
+	}
+	return copies
+}
+
+// WithCopy returns m with c recorded, replacing any copy at the same target.
+func (m Manifest) WithCopy(c Copy) Manifest {
+	next := m.WithoutCopy(c.Target)
+	next.Copies = append(next.Copies, c)
+	return next
+}
+
+// WithoutCopy returns m without a copy at target.
+func (m Manifest) WithoutCopy(target string) Manifest {
+	next := Manifest{Items: m.Items}
+	for _, c := range m.Copies {
+		if c.Target != target {
+			next.Copies = append(next.Copies, c)
+		}
+	}
+	return next
+}
+
+// WithoutItem returns m without the item with the given ID. Its copies stay
+// recorded until they are removed.
+func (m Manifest) WithoutItem(id string) Manifest {
+	next := Manifest{Copies: m.Copies}
+	for _, e := range m.Items {
+		if e.ID != id {
+			next.Items = append(next.Items, e)
+		}
+	}
+	return next
 }
 
 // Find returns the entry with the given ID.
@@ -83,6 +149,19 @@ func LoadManifest(storeDir string) (Manifest, error) {
 		}
 		seen[e.ID] = true
 	}
+	targets := make(map[string]bool, len(m.Copies))
+	for _, c := range m.Copies {
+		if !filepath.IsAbs(c.Target) || filepath.Clean(c.Target) != c.Target {
+			return Manifest{}, fmt.Errorf("store manifest %s: copy target must be a clean absolute path: %q", path, c.Target)
+		}
+		if _, err := ItemPath(storeDir, c.ID); err != nil {
+			return Manifest{}, fmt.Errorf("store manifest %s: %w", path, err)
+		}
+		if targets[c.Target] {
+			return Manifest{}, fmt.Errorf("store manifest %s: duplicate copy %q", path, c.Target)
+		}
+		targets[c.Target] = true
+	}
 	return m, nil
 }
 
@@ -115,6 +194,23 @@ func ItemPath(storeDir, id string) (string, error) {
 		}
 	}
 	return filepath.Join(storeDir, "skills", parts[1], parts[2]), nil
+}
+
+// ItemID returns the ID of the item that lives at path in storeDir, or false
+// when path is not an item's location.
+func ItemID(storeDir, path string) (string, bool) {
+	rel, err := filepath.Rel(storeDir, path)
+	if err != nil {
+		return "", false
+	}
+	rel = filepath.ToSlash(rel)
+	if rel == harness.SourceFileName {
+		return InstructionsID, true
+	}
+	if _, err := ItemPath(storeDir, rel); err != nil {
+		return "", false
+	}
+	return rel, true
 }
 
 // Hash returns the content hash of the file or directory tree at path (see

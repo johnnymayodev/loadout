@@ -14,9 +14,12 @@ import (
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
 )
 
-// LinkPlan is the planned linking work for a set of harnesses.
+// LinkPlan is the planned linking work for a set of harnesses. ToSync are
+// managed destinations to replace: a copy that no longer matches the store,
+// or an entry in the other form than its harness uses.
 type LinkPlan struct {
 	ToCreate      []harness.Harness
+	ToSync        []harness.Harness
 	AlreadyLinked []harness.Harness
 }
 
@@ -34,14 +37,20 @@ type ReconcilePlan struct {
 	UnlinkPlan
 }
 
-// Links plans symlink creation for targets. It refuses to replace unrelated
-// symlinks or existing paths and requires the canonical file to be present.
+// Links plans a symlink or copy for targets, in the form each harness uses,
+// and a sync for managed destinations that are stale. It refuses to replace
+// unrelated symlinks or existing paths and requires the canonical file to be
+// present.
 func Links(targets []harness.Harness, ctx harness.Context) (LinkPlan, error) {
 	plan := LinkPlan{}
 	if len(targets) == 0 {
 		return plan, nil
 	}
 	if err := harness.AssertSourceFile(ctx); err != nil {
+		return plan, err
+	}
+	ledger, err := LoadLedger(ctx.Store)
+	if err != nil {
 		return plan, err
 	}
 
@@ -52,13 +61,17 @@ func Links(targets []harness.Harness, ctx harness.Context) (LinkPlan, error) {
 		}
 		seen[h.Target] = true
 
-		state, err := harness.TargetState(h.Target, ctx.SourceFile)
+		status, err := ledger.Status(h.Target, ctx.SourceFile, h.Copy)
 		if err != nil {
 			return plan, err
 		}
-		switch state {
+		switch status.State {
 		case harness.Managed:
-			plan.AlreadyLinked = append(plan.AlreadyLinked, h)
+			if status.Stale {
+				plan.ToSync = append(plan.ToSync, h)
+			} else {
+				plan.AlreadyLinked = append(plan.AlreadyLinked, h)
+			}
 		case harness.Absent:
 			plan.ToCreate = append(plan.ToCreate, h)
 		case harness.Symlink:
@@ -71,10 +84,14 @@ func Links(targets []harness.Harness, ctx harness.Context) (LinkPlan, error) {
 	return plan, nil
 }
 
-// Unlinks plans removal of managed symlinks for targets. Anything that is not
-// a managed symlink is left untouched.
+// Unlinks plans removal of managed symlinks and copies for targets.
+// Anything else is left untouched.
 func Unlinks(targets []harness.Harness, ctx harness.Context) (UnlinkPlan, error) {
 	plan := UnlinkPlan{}
+	ledger, err := LoadLedger(ctx.Store)
+	if err != nil {
+		return plan, err
+	}
 
 	seen := make(map[string]bool)
 	for _, h := range targets {
@@ -83,11 +100,11 @@ func Unlinks(targets []harness.Harness, ctx harness.Context) (UnlinkPlan, error)
 		}
 		seen[h.Target] = true
 
-		state, err := harness.TargetState(h.Target, ctx.SourceFile)
+		status, err := ledger.Status(h.Target, ctx.SourceFile, h.Copy)
 		if err != nil {
 			return plan, err
 		}
-		switch state {
+		switch status.State {
 		case harness.Managed:
 			plan.ToRemove = append(plan.ToRemove, h)
 		case harness.Absent:
@@ -138,22 +155,46 @@ type linkTarget struct {
 	// Directory is true when the source must be a directory rather than a
 	// regular file.
 	Directory bool
+	// Copy is true when the destination holds a copy of the source rather
+	// than a symlink to it.
+	Copy bool
 }
 
-// CreateLinks creates the given symlinks, logging progress to stdout. On
-// failure it logs the stop position to stderr and returns the error.
-func CreateLinks(targets []harness.Harness, ctx harness.Context, stdout, stderr io.Writer) error {
+// instructionTargets builds the mutations that put the instructions into
+// each harness, in the form the harness uses.
+func instructionTargets(targets []harness.Harness, ctx harness.Context) []linkTarget {
 	items := make([]linkTarget, 0, len(targets))
 	for _, h := range targets {
-		items = append(items, linkTarget{Source: ctx.SourceFile, Target: h.Target})
+		items = append(items, linkTarget{Source: ctx.SourceFile, Target: h.Target, Copy: h.Copy})
 	}
-	return createTargets(items, ctx, stdout, stderr)
+	return items
+}
+
+// CreateLinks creates the given symlinks or copies, logging progress to
+// stdout. On failure it logs the stop position to stderr and returns the
+// error.
+func CreateLinks(targets []harness.Harness, ctx harness.Context, stdout, stderr io.Writer) error {
+	ledger, err := LoadLedger(ctx.Store)
+	if err != nil {
+		return err
+	}
+	return createTargets(instructionTargets(targets, ctx), ledger, ctx, stdout, stderr)
+}
+
+// SyncLinks replaces the given stale managed instruction destinations,
+// logging progress to stdout.
+func SyncLinks(targets []harness.Harness, ctx harness.Context, stdout, stderr io.Writer) error {
+	ledger, err := LoadLedger(ctx.Store)
+	if err != nil {
+		return err
+	}
+	return syncTargets(instructionTargets(targets, ctx), ledger, ctx, stdout, stderr)
 }
 
 // createTargets creates every item, stopping at the first failure.
-func createTargets(items []linkTarget, ctx harness.Context, stdout, stderr io.Writer) error {
+func createTargets(items []linkTarget, ledger Ledger, ctx harness.Context, stdout, stderr io.Writer) error {
 	for _, item := range items {
-		directoryCreationStarted, err := createTarget(item, ctx, stdout)
+		directoryCreationStarted, err := createTarget(item, ledger, ctx, stdout)
 		if err != nil {
 			partial := ""
 			if directoryCreationStarted {
@@ -166,19 +207,20 @@ func createTargets(items []linkTarget, ctx harness.Context, stdout, stderr io.Wr
 	return nil
 }
 
-// createTarget links one explicit source to one destination and reports
-// whether parent-directory creation for the destination had started before
-// any failure.
-func createTarget(item linkTarget, ctx harness.Context, stdout io.Writer) (directoryCreationStarted bool, err error) {
-	state, err := harness.TargetState(item.Target, item.Source)
+// createTarget links or copies one explicit source to one destination and
+// reports whether parent-directory creation for the destination had started
+// before any failure. A managed destination in either form is left for a
+// sync.
+func createTarget(item linkTarget, ledger Ledger, ctx harness.Context, stdout io.Writer) (directoryCreationStarted bool, err error) {
+	status, err := ledger.Status(item.Target, item.Source, item.Copy)
 	if err != nil {
 		return false, err
 	}
-	if state == harness.Managed {
+	if status.State == harness.Managed {
 		fmt.Fprintf(stdout, "already linked %s\n", harness.DisplayPath(item.Target, ctx.Home))
 		return false, nil
 	}
-	if state != harness.Absent {
+	if status.State != harness.Absent {
 		return false, fmt.Errorf("destination changed after planning; refusing to overwrite: %s", item.Target)
 	}
 	if err := assertLinkSource(item); err != nil {
@@ -191,6 +233,13 @@ func createTarget(item linkTarget, ctx harness.Context, stdout io.Writer) (direc
 	}
 	if createdDir != "" {
 		fmt.Fprintf(stdout, "created directory %s\n", harness.DisplayPath(createdDir, ctx.Home))
+	}
+	if item.Copy {
+		if err := placeCopy(item, ledger); err != nil {
+			return true, err
+		}
+		fmt.Fprintf(stdout, "created copy %s\n", harness.DisplayPath(item.Target, ctx.Home))
+		return true, nil
 	}
 	if err := createSymlink(item.Source, item.Target); err != nil {
 		return true, err
@@ -266,21 +315,21 @@ func mkdirParents(dir string) (string, error) {
 	return first, nil
 }
 
-// RemoveManagedLinks removes the given managed symlinks, logging progress to
-// stdout. Entries that are no longer managed symlinks are left untouched. On
-// failure it logs the stop position to stderr and returns the error.
+// RemoveManagedLinks removes the given managed symlinks and copies, logging
+// progress to stdout. Entries that are no longer managed are left untouched.
+// On failure it logs the stop position to stderr and returns the error.
 func RemoveManagedLinks(targets []harness.Harness, ctx harness.Context, stdout, stderr io.Writer) error {
-	items := make([]linkTarget, 0, len(targets))
-	for _, h := range targets {
-		items = append(items, linkTarget{Source: ctx.SourceFile, Target: h.Target})
+	ledger, err := LoadLedger(ctx.Store)
+	if err != nil {
+		return err
 	}
-	return removeTargets(items, ctx, stdout, stderr)
+	return removeTargets(instructionTargets(targets, ctx), ledger, ctx, stdout, stderr)
 }
 
 // removeTargets removes every item, stopping at the first failure.
-func removeTargets(items []linkTarget, ctx harness.Context, stdout, stderr io.Writer) error {
+func removeTargets(items []linkTarget, ledger Ledger, ctx harness.Context, stdout, stderr io.Writer) error {
 	for _, item := range items {
-		if err := removeTarget(item, ctx, stdout); err != nil {
+		if err := removeTarget(item, ledger, ctx, stdout); err != nil {
 			fmt.Fprintf(stderr, "stopped at %s; earlier reported removals remain, and later destinations were not attempted.\n", item.Target)
 			return err
 		}
@@ -288,13 +337,23 @@ func removeTargets(items []linkTarget, ctx harness.Context, stdout, stderr io.Wr
 	return nil
 }
 
-func removeTarget(item linkTarget, ctx harness.Context, stdout io.Writer) error {
-	state, err := harness.TargetState(item.Target, item.Source)
+func removeTarget(item linkTarget, ledger Ledger, ctx harness.Context, stdout io.Writer) error {
+	status, err := ledger.Status(item.Target, item.Source, item.Copy)
 	if err != nil {
 		return err
 	}
-	switch state {
-	case harness.Managed:
+	switch {
+	case status.State == harness.Managed && status.Copy:
+		// Forget the copy first, so a failed removal never leaves a record
+		// that could claim whatever appears at the destination later.
+		if err := ledger.forget(item.Target); err != nil {
+			return err
+		}
+		if err := os.RemoveAll(item.Target); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "removed managed copy %s\n", harness.DisplayPath(item.Target, ctx.Home))
+	case status.State == harness.Managed:
 		// The re-check above and this removal are not atomic: another process
 		// could replace the managed symlink with a regular file in between, and
 		// this call would then delete that file.
@@ -302,7 +361,7 @@ func removeTarget(item linkTarget, ctx harness.Context, stdout io.Writer) error 
 			return err
 		}
 		fmt.Fprintf(stdout, "removed managed symlink %s\n", harness.DisplayPath(item.Target, ctx.Home))
-	case harness.Absent:
+	case status.State == harness.Absent:
 		fmt.Fprintf(stdout, "left untouched (already absent): %s\n", harness.DisplayPath(item.Target, ctx.Home))
 	default:
 		fmt.Fprintf(stdout, "left untouched (no longer a managed symlink): %s\n", harness.DisplayPath(item.Target, ctx.Home))
@@ -310,10 +369,15 @@ func removeTarget(item linkTarget, ctx harness.Context, stdout io.Writer) error 
 	return nil
 }
 
-// ApplyReconcile applies a reconcile plan, creating links before removing any
-// managed link so a failed addition cannot remove an existing link.
+// ApplyReconcile applies a reconcile plan, creating and syncing links before
+// removing any managed link so a failed addition cannot remove an existing
+// link.
 func ApplyReconcile(p ReconcilePlan, ctx harness.Context, stdout, stderr io.Writer) error {
-	if err := CreateLinks(p.ToCreate, ctx, stdout, stderr); err != nil {
+	err := CreateLinks(p.ToCreate, ctx, stdout, stderr)
+	if err == nil {
+		err = SyncLinks(p.ToSync, ctx, stdout, stderr)
+	}
+	if err != nil {
 		if len(p.ToRemove) > 0 {
 			fmt.Fprintln(stderr, "No planned managed links were removed because link creation did not finish.")
 		}

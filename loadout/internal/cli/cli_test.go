@@ -63,6 +63,8 @@ var scenarios = []scenario{
 	{name: "link_unrelated_symlink", args: []string{"link"}, fixture: sourceAndUnrelatedSymlink},
 	{name: "link_existing_path", args: []string{"link"}, fixture: sourceAndExistingPath},
 	{name: "link_all_linked", args: []string{"link"}, fixture: sourceAndAllLinked},
+	{name: "sync_converts", args: []string{"sync"}, fixture: sourceAndAllLinked},
+	{name: "sync_none", args: []string{"sync"}, fixture: writeSource},
 	{name: "link_codex_override", args: []string{"link"}, fixture: sourceAndCodexOverride, stdin: constStdin("yes\n")},
 	{name: "unlink_none", args: []string{"unlink"}, fixture: writeSource},
 	{name: "unlink_untouched", args: []string{"unlink"}, fixture: sourceAndUntouchedTarget},

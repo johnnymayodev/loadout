@@ -1,0 +1,6 @@
+Sync plan:
+  Sync these managed destinations from the store (changes made to copies are overwritten):
+    ~/.gemini/AGENTS.md: copy of ~/.loadout/AGENTS.global.md
+  Only managed symlinks and copies recorded in the store manifest are replaced.
+replaced managed symlink with a copy ~/.gemini/AGENTS.md
+synced 1 destination(s)

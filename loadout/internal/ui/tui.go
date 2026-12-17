@@ -213,7 +213,16 @@ func (m *wizard) pending() bool {
 	if m.flow.Matrix == nil {
 		return false
 	}
-	return !sameSelection(m.matrixSelected, m.flow.Matrix.Initial)
+	if !sameSelection(m.matrixSelected, m.flow.Matrix.Initial) {
+		return true
+	}
+	// A kept stale cell is a pending sync.
+	for key, cell := range m.flow.Matrix.Cells {
+		if m.matrixSelected[key] && cell.State == harness.Managed && cell.Stale {
+			return true
+		}
+	}
+	return false
 }
 
 func sameSelection(selected, initial map[string]bool) bool {
