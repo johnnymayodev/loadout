@@ -1,5 +1,5 @@
 Link plan:
-  Create these symlinks (creating missing parent directories if needed):
+  Create these symlinks and copies (creating missing parent directories if needed):
     ~/.claude/skills/git-release -> ~/.loadout/skills/global/git-release
     ~/.agents/skills/git-release -> ~/.loadout/skills/global/git-release
     ~/.cursor/skills/git-release -> ~/.loadout/skills/global/git-release
@@ -9,9 +9,9 @@ Link plan:
     ~/.grok/skills/git-release -> ~/.loadout/skills/global/git-release
     ~/.hermes/skills/git-release -> ~/.loadout/skills/global/git-release
     ~/.config/muse/skills/git-release -> ~/.loadout/skills/global/git-release
-    ~/.gemini/config/skills/git-release -> ~/.loadout/skills/global/git-release
+    ~/.gemini/config/skills/git-release: copy of ~/.loadout/skills/global/git-release
   Existing files and unrelated symlinks will not be overwritten.
-Type "yes" to create the 10 symlink(s) listed above: Confirmation received; creating 10 symlink(s).
+Type "yes" to make the 10 change(s) listed above: Confirmation received; making 10 change(s).
 created directory ~/.claude
 created symlink ~/.claude/skills/git-release
 created directory ~/.agents
@@ -31,4 +31,4 @@ created symlink ~/.hermes/skills/git-release
 created directory ~/.config/muse
 created symlink ~/.config/muse/skills/git-release
 created directory ~/.gemini
-created symlink ~/.gemini/config/skills/git-release
+created copy ~/.gemini/config/skills/git-release

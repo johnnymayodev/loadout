@@ -12,14 +12,15 @@ import (
 func RenderLinkPlan(p LinkPlan, ctx harness.Context) string {
 	lines := []string{"Link plan:"}
 	if len(p.ToCreate) > 0 {
-		lines = append(lines, "  Create these symlinks (creating missing parent directories if needed):")
+		lines = append(lines, "  Create these "+entryNoun(harnessPairs(p.ToCreate, ctx))+" (creating missing parent directories if needed):")
 		lines = appendLinkPairs(lines, p.ToCreate, ctx)
 	}
+	lines = appendSyncSection(lines, harnessPairs(p.ToSync, ctx), ctx)
 	if len(p.AlreadyLinked) > 0 {
 		lines = append(lines, "  Already linked:")
 		lines = appendLinkPairs(lines, p.AlreadyLinked, ctx)
 	}
-	if len(p.ToCreate) == 0 {
+	if len(p.ToCreate) == 0 && len(p.ToSync) == 0 {
 		lines = append(lines, "  No symlinks need to be created.")
 	}
 	lines = append(lines, "  Existing files and unrelated symlinks will not be overwritten.")
@@ -30,7 +31,7 @@ func RenderLinkPlan(p LinkPlan, ctx harness.Context) string {
 func RenderUnlinkPlan(p UnlinkPlan, ctx harness.Context) string {
 	lines := []string{"Unlink plan:"}
 	if len(p.ToRemove) > 0 {
-		lines = append(lines, "  Remove only these managed symlink entries (not their target files):")
+		lines = append(lines, "  Remove only these managed "+removeNoun(harnessPairs(p.ToRemove, ctx))+" (not their target files):")
 		lines = appendLinkPairs(lines, p.ToRemove, ctx)
 	}
 	for _, h := range p.AlreadyAbsent {
@@ -50,11 +51,12 @@ func RenderUnlinkPlan(p UnlinkPlan, ctx harness.Context) string {
 func RenderReconcilePlan(p ReconcilePlan, ctx harness.Context) string {
 	lines := []string{"Apply plan:"}
 	if len(p.ToCreate) > 0 {
-		lines = append(lines, "  Create these symlinks (creating missing parent directories if needed):")
+		lines = append(lines, "  Create these "+entryNoun(harnessPairs(p.ToCreate, ctx))+" (creating missing parent directories if needed):")
 		lines = appendLinkPairs(lines, p.ToCreate, ctx)
 	}
+	lines = appendSyncSection(lines, harnessPairs(p.ToSync, ctx), ctx)
 	if len(p.ToRemove) > 0 {
-		lines = append(lines, "  Remove only these managed symlink entries (after confirmation):")
+		lines = append(lines, "  Remove only these managed "+removeNoun(harnessPairs(p.ToRemove, ctx))+" (after confirmation):")
 		lines = appendLinkPairs(lines, p.ToRemove, ctx)
 	}
 	if len(p.AlreadyLinked) > 0 {
@@ -67,21 +69,81 @@ func RenderReconcilePlan(p ReconcilePlan, ctx harness.Context) string {
 	for _, h := range p.Untouched {
 		lines = append(lines, "  Leave untouched (not a managed symlink): "+harness.DisplayPath(h.Target, ctx.Home))
 	}
-	if len(p.ToCreate) == 0 && len(p.ToRemove) == 0 {
+	if len(p.ToCreate) == 0 && len(p.ToSync) == 0 && len(p.ToRemove) == 0 {
 		lines = append(lines, "  No filesystem changes are planned.")
 	}
 	lines = append(lines, "  Existing files and unrelated symlinks will not be overwritten or removed.")
 	return joinLines(lines)
 }
 
-func appendLinkPairs(lines []string, harnesses []harness.Harness, ctx harness.Context) []string {
+// pair is one destination and the store item it holds, for rendering.
+type pair struct {
+	target, source string
+	copy           bool
+}
+
+func harnessPairs(harnesses []harness.Harness, ctx harness.Context) []pair {
+	pairs := make([]pair, 0, len(harnesses))
 	for _, h := range harnesses {
-		lines = append(lines, fmt.Sprintf("    %s -> %s",
-			harness.DisplayPath(h.Target, ctx.Home),
-			harness.DisplayPath(ctx.SourceFile, ctx.Home),
+		pairs = append(pairs, pair{target: h.Target, source: ctx.SourceFile, copy: h.Copy})
+	}
+	return pairs
+}
+
+func appendLinkPairs(lines []string, harnesses []harness.Harness, ctx harness.Context) []string {
+	return appendPairs(lines, harnessPairs(harnesses, ctx), ctx)
+}
+
+// appendPairs lists symlinks as "target -> source" and copies as
+// "target: copy of source".
+func appendPairs(lines []string, pairs []pair, ctx harness.Context) []string {
+	for _, p := range pairs {
+		format := "    %s -> %s"
+		if p.copy {
+			format = "    %s: copy of %s"
+		}
+		lines = append(lines, fmt.Sprintf(format,
+			harness.DisplayPath(p.target, ctx.Home),
+			harness.DisplayPath(p.source, ctx.Home),
 		))
 	}
 	return lines
+}
+
+// appendSyncSection lists stale managed destinations and the form each
+// becomes.
+func appendSyncSection(lines []string, pairs []pair, ctx harness.Context) []string {
+	if len(pairs) == 0 {
+		return lines
+	}
+	lines = append(lines, "  Sync these managed destinations from the store (changes made to copies are overwritten):")
+	return appendPairs(lines, pairs, ctx)
+}
+
+func hasCopy(pairs []pair) bool {
+	for _, p := range pairs {
+		if p.copy {
+			return true
+		}
+	}
+	return false
+}
+
+// entryNoun names what a create section makes; it keeps the symlink-only
+// wording when no copies are involved.
+func entryNoun(pairs []pair) string {
+	if hasCopy(pairs) {
+		return "symlinks and copies"
+	}
+	return "symlinks"
+}
+
+// removeNoun names what a remove section deletes.
+func removeNoun(pairs []pair) string {
+	if hasCopy(pairs) {
+		return "symlinks and copies"
+	}
+	return "symlink entries"
 }
 
 func joinLines(lines []string) string {

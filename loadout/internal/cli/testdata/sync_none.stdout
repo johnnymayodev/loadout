@@ -1,0 +1,4 @@
+Sync plan:
+  Every managed symlink and copy is in sync.
+  Only managed symlinks and copies recorded in the store manifest are replaced.
+No changes made.

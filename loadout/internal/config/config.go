@@ -22,6 +22,10 @@ const DefaultRepo = "johnnymayodev/loadout@main"
 type Config struct {
 	Store string `json:"store,omitempty"`
 	Repo  string `json:"repo,omitempty"`
+	// Copy overrides how a harness receives items, by harness ID: true
+	// copies them out of the store, false symlinks them. A harness that is
+	// not listed uses its default (see harness.Harness.Copy).
+	Copy map[string]bool `json:"copy,omitempty"`
 }
 
 // Path returns the config file inside configHome, the resolved

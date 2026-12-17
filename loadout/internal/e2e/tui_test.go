@@ -953,8 +953,22 @@ func TestLinkConfirm(t *testing.T) {
 	if result.exitCode != 0 {
 		t.Errorf("exit code = %d, want 0\n--- output ---\n%s", result.exitCode, result.output)
 	}
-	result.assertContains(t, "Link plan:", "Apply this plan?", "Confirmation received; creating 9 symlink(s).")
+	result.assertContains(t, "Link plan:", "Apply this plan?", "Confirmation received; making 9 change(s).")
+	want, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Antigravity holds a copy; every other harness a symlink.
+	antigravity := filepath.Join(home, ".gemini", "AGENTS.md")
 	for _, target := range allTargets(home) {
+		if target == antigravity {
+			info, err := os.Lstat(target)
+			got, readErr := os.ReadFile(target)
+			if err != nil || !info.Mode().IsRegular() || readErr != nil || string(got) != string(want) {
+				t.Errorf("%s is not a regular-file copy of %s: %v, %v", target, source, err, readErr)
+			}
+			continue
+		}
 		link, err := os.Readlink(target)
 		if err != nil || link != source {
 			t.Errorf("%s symlink = %q, %v; want a symlink to %s", target, link, err, source)

@@ -60,7 +60,7 @@ func TestSkillReconcileIndependentCells(t *testing.T) {
 		skill.CellKey("beta", "two"):  true,
 	}
 
-	plan, err := SkillReconcile(cells, selected)
+	plan, err := SkillReconcile(cells, selected, t.TempDir())
 	if err != nil {
 		t.Fatalf("SkillReconcile: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestSkillReconcileRecognizesSharedCellKey(t *testing.T) {
 	// The matrix selection map is keyed by the shared function.
 	selected := map[string]bool{skill.CellKey("alpha", "one"): true}
 
-	plan, err := SkillReconcile(cells, selected)
+	plan, err := SkillReconcile(cells, selected, t.TempDir())
 	if err != nil {
 		t.Fatalf("SkillReconcile: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestSkillManagedLinkMustPointAtItsOwnSource(t *testing.T) {
 	symlink(t, beta, filepath.Join(h.SkillsDir, "alpha"))
 
 	cell := skillCell(t, "alpha", h, root)
-	plan, err := SkillReconcile([]SkillCell{cell}, map[string]bool{})
+	plan, err := SkillReconcile([]SkillCell{cell}, map[string]bool{}, t.TempDir())
 	if err != nil {
 		t.Fatalf("SkillReconcile: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestSkillLinksRefusesConflicts(t *testing.T) {
 		if err := os.MkdirAll(cell.Target, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		_, err := SkillLinks([]SkillCell{cell})
+		_, err := SkillLinks([]SkillCell{cell}, t.TempDir())
 		want := "refusing to replace existing path: " + cell.Target + "; no changes made"
 		if err == nil || err.Error() != want {
 			t.Fatalf("SkillLinks error = %v, want %q", err, want)
@@ -143,7 +143,7 @@ func TestSkillLinksRefusesConflicts(t *testing.T) {
 		h := skillTestHarness("two", t.TempDir())
 		cell := skillCell(t, "alpha", h, root)
 		symlink(t, "/elsewhere/target", cell.Target)
-		_, err := SkillLinks([]SkillCell{cell})
+		_, err := SkillLinks([]SkillCell{cell}, t.TempDir())
 		want := "refusing to replace unrelated symlink: " + cell.Target + "; no changes made"
 		if err == nil || err.Error() != want {
 			t.Fatalf("SkillLinks error = %v, want %q", err, want)
@@ -169,7 +169,7 @@ func TestSkillUnlinks(t *testing.T) {
 	unrelated := skillCell(t, "alpha", linkH, root)
 	symlink(t, "/elsewhere/target", unrelated.Target)
 
-	plan, err := SkillUnlinks([]SkillCell{managed, absent, file, unrelated, managed})
+	plan, err := SkillUnlinks([]SkillCell{managed, absent, file, unrelated, managed}, t.TempDir())
 	if err != nil {
 		t.Fatalf("SkillUnlinks: %v", err)
 	}
@@ -187,7 +187,7 @@ func TestSkillUnlinks(t *testing.T) {
 		h := skillTestHarness("gone", t.TempDir())
 		cell := skillCell(t, "gone-skill", h, root)
 		symlink(t, cell.Source, cell.Target)
-		plan, err := SkillUnlinks([]SkillCell{cell})
+		plan, err := SkillUnlinks([]SkillCell{cell}, t.TempDir())
 		if err != nil {
 			t.Fatalf("SkillUnlinks: %v", err)
 		}
@@ -212,7 +212,7 @@ func TestSkillReconcileKeepsTargetClaimedBySelection(t *testing.T) {
 		skillCell(t, "alpha", one, root),
 		skillCell(t, "alpha", two, root),
 	}
-	plan, err := SkillReconcile(cells, map[string]bool{skill.CellKey("alpha", "one"): true})
+	plan, err := SkillReconcile(cells, map[string]bool{skill.CellKey("alpha", "one"): true}, t.TempDir())
 	if err != nil {
 		t.Fatalf("SkillReconcile: %v", err)
 	}
@@ -232,7 +232,7 @@ func TestSkillReconcileRejectsAmbiguousSources(t *testing.T) {
 		{Skill: "one", HarnessID: "shared", Source: one, Target: target},
 		{Skill: "two", HarnessID: "shared", Source: two, Target: target},
 	}
-	_, err := SkillReconcile(cells, map[string]bool{skill.CellKey("one", "shared"): true, skill.CellKey("two", "shared"): true})
+	_, err := SkillReconcile(cells, map[string]bool{skill.CellKey("one", "shared"): true, skill.CellKey("two", "shared"): true}, t.TempDir())
 	want := "refusing to point one destination at different skills: " + target + "; no changes made"
 	if err == nil || err.Error() != want {
 		t.Fatalf("SkillReconcile error = %v, want %q", err, want)
@@ -246,7 +246,7 @@ func TestSkillAvailability(t *testing.T) {
 	cell := skillCell(t, "synced", h, root)
 	cell.Unavailable = "reserved"
 
-	plan, err := SkillLinks([]SkillCell{cell})
+	plan, err := SkillLinks([]SkillCell{cell}, t.TempDir())
 	if err != nil {
 		t.Fatalf("SkillLinks: %v", err)
 	}
@@ -256,7 +256,7 @@ func TestSkillAvailability(t *testing.T) {
 
 	t.Run("an existing managed reserved link can be cleaned up", func(t *testing.T) {
 		symlink(t, cell.Source, cell.Target)
-		plan, err := SkillReconcile([]SkillCell{cell}, map[string]bool{})
+		plan, err := SkillReconcile([]SkillCell{cell}, map[string]bool{}, t.TempDir())
 		if err != nil {
 			t.Fatalf("SkillReconcile: %v", err)
 		}
@@ -266,7 +266,7 @@ func TestSkillAvailability(t *testing.T) {
 	})
 
 	t.Run("a selected managed reserved link stays linked", func(t *testing.T) {
-		plan, err := SkillReconcile([]SkillCell{cell}, map[string]bool{cell.Key(): true})
+		plan, err := SkillReconcile([]SkillCell{cell}, map[string]bool{cell.Key(): true}, t.TempDir())
 		if err != nil {
 			t.Fatalf("SkillReconcile: %v", err)
 		}
@@ -314,7 +314,7 @@ func TestCreateSkillLinks(t *testing.T) {
 		alpha := makeSkillDir(t, root, "alpha")
 		h := skillTestHarness("three", filepath.Join(t.TempDir(), "skills"))
 		cell := skillCell(t, "alpha", h, root)
-		plan, err := SkillLinks([]SkillCell{cell})
+		plan, err := SkillLinks([]SkillCell{cell}, t.TempDir())
 		if err != nil {
 			t.Fatalf("SkillLinks: %v", err)
 		}
@@ -341,7 +341,7 @@ func TestCreateSkillLinks(t *testing.T) {
 		alpha := makeSkillDir(t, root, "alpha")
 		h := skillTestHarness("four", filepath.Join(t.TempDir(), "skills"))
 		cell := skillCell(t, "alpha", h, root)
-		plan, err := SkillLinks([]SkillCell{cell})
+		plan, err := SkillLinks([]SkillCell{cell}, t.TempDir())
 		if err != nil {
 			t.Fatalf("SkillLinks: %v", err)
 		}

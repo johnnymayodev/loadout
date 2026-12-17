@@ -29,6 +29,9 @@ func RenderStorePlan(p StorePlan, ctx harness.Context) string {
 		lines = append(lines, "  Update:")
 		for _, c := range p.Update {
 			lines = append(lines, "    "+c.ID)
+			for _, copy := range c.Copies {
+				lines = append(lines, "      re-copy into "+display(copy.Target))
+			}
 		}
 	}
 	if len(p.Delete) > 0 {
@@ -36,7 +39,11 @@ func RenderStorePlan(p StorePlan, ctx harness.Context) string {
 		for _, c := range p.Delete {
 			lines = append(lines, "    "+c.ID)
 			for _, link := range c.Links {
-				lines = append(lines, "      remove managed symlink "+display(link.Target))
+				kind := "symlink"
+				if link.Copy {
+					kind = "copy"
+				}
+				lines = append(lines, "      remove managed "+kind+" "+display(link.Target))
 			}
 			for _, target := range c.Untouched {
 				lines = append(lines, "      leave untouched (not a managed symlink): "+display(target))

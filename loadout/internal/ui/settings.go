@@ -13,14 +13,17 @@ const (
 	SettingStore SettingsField = iota
 	// SettingRepo is the source repository.
 	SettingRepo
+	// SettingCopy lists the harnesses that hold copies instead of symlinks.
+	SettingCopy
 )
 
-var settingsLabels = []string{"Store", "Repo "}
+var settingsLabels = []string{"Store", "Repo ", "Copy "}
 
 // SettingsFlow configures the Settings tab. It is rebuilt after every apply.
 type SettingsFlow struct {
 	Store      string // the store's display path
 	Repo       string // the saved repository
+	Copy       string // the harness IDs that hold copies, comma-separated
 	ConfigPath string // where both are saved, for display
 
 	// Warning explains why the store should move, or is "".
@@ -60,8 +63,11 @@ func (editKeys) ShortHelp() []key.Binding  { return []key.Binding{keyReview, key
 func (editKeys) FullHelp() [][]key.Binding { return [][]key.Binding{{keyReview, keyCancel}} }
 
 func (m *tabsModel) settingsValue(field SettingsField) string {
-	if field == SettingStore {
+	switch field {
+	case SettingStore:
 		return m.settings.Store
+	case SettingCopy:
+		return m.settings.Copy
 	}
 	return m.settings.Repo
 }
@@ -70,7 +76,9 @@ func (m *tabsModel) updateSettings(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case key.Matches(msg, keyHelp):
 		m.help.ShowAll = !m.help.ShowAll
-	case key.Matches(msg, keyUpward), key.Matches(msg, keyDownward):
+	case key.Matches(msg, keyUpward):
+		m.settingsRow = (m.settingsRow + len(settingsLabels) - 1) % len(settingsLabels)
+	case key.Matches(msg, keyDownward):
 		m.settingsRow = (m.settingsRow + 1) % len(settingsLabels)
 	case key.Matches(msg, keyEdit) && m.settings.Review != nil:
 		m.editing = true

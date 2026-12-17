@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -18,14 +19,14 @@ func TestLoadMissingFileGivesDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg != (Config{Repo: DefaultRepo}) {
+	if !reflect.DeepEqual(cfg, Config{Repo: DefaultRepo}) {
 		t.Fatalf("Load = %+v, want defaults", cfg)
 	}
 }
 
 func TestSaveThenLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "config.json")
-	want := Config{Store: "/srv/agents", Repo: "someone/fork@dev"}
+	want := Config{Store: "/srv/agents", Repo: "someone/fork@dev", Copy: map[string]bool{"antigravity": false, "claude": true}}
 	if err := Save(path, want); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -33,7 +34,7 @@ func TestSaveThenLoad(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Load = %+v, want %+v", got, want)
 	}
 
@@ -52,7 +53,7 @@ func TestLoadFillsDefaultRepo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg != (Config{Store: "/srv/agents", Repo: DefaultRepo}) {
+	if !reflect.DeepEqual(cfg, Config{Store: "/srv/agents", Repo: DefaultRepo}) {
 		t.Fatalf("Load = %+v", cfg)
 	}
 }

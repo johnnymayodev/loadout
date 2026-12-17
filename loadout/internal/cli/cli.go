@@ -30,6 +30,7 @@ const usage = `usage:
   loadout --list [--all]           print the detected (or all) instruction targets
   loadout link                     preview and confirm linking all supported harnesses
   loadout unlink                   preview and confirm removal of managed links
+  loadout sync                     re-copy stale copies and fix each managed link's form, without prompting
   loadout skills [--all]           open the Harnesses tab (non-terminal: skills table)
   loadout skills --list [--all]    print the installed skills matrix
   loadout skills link <skill>      preview and confirm linking one skill
@@ -147,7 +148,7 @@ func RunWith(args []string, opts Options) int {
 	if err != nil {
 		return fail(opts.Stderr, err)
 	}
-	ctx, err := harness.BuildContext(opts.LookupEnv, opts.Cwd, cfg.Store)
+	ctx, err := buildContext(opts, cfg, cfg.Store)
 	if err != nil {
 		return fail(opts.Stderr, err)
 	}
@@ -170,6 +171,8 @@ func RunWith(args []string, opts Options) int {
 		runErr = linkFlow(ctx, prompt)
 	case len(args) == 1 && args[0] == "unlink":
 		runErr = unlinkFlow(ctx, prompt)
+	case len(args) == 1 && args[0] == "sync":
+		runErr = syncFlow(ctx, prompt)
 	case len(args) == 1 && args[0] == "catalog" && prompt.Interactive:
 		runErr = launchFlowTUI(ctx, prompt, false, opts, cfg, flags, ui.TabCatalog)
 	case args[0] == "catalog" && (len(args) == 1 || (len(args) == 2 && args[1] == "--list")):
@@ -196,6 +199,16 @@ func RunWith(args []string, opts Options) int {
 		return fail(opts.Stderr, runErr)
 	}
 	return 0
+}
+
+// buildContext builds the harness context for storeDir and applies the
+// per-harness copy overrides from cfg.
+func buildContext(opts Options, cfg config.Config, storeDir string) (harness.Context, error) {
+	ctx, err := harness.BuildContext(opts.LookupEnv, opts.Cwd, storeDir)
+	if err != nil {
+		return harness.Context{}, err
+	}
+	return ctx.WithCopy(cfg.Copy)
 }
 
 // skillsMode identifies the flow one parsed "skills" invocation selects.
@@ -498,26 +511,22 @@ func linkFlow(ctx harness.Context, p ui.Prompter) error {
 		return err
 	}
 	planText := plan.RenderLinkPlan(linkPlan, ctx)
-	if len(linkPlan.ToCreate) == 0 {
+	if len(linkPlan.ToCreate) == 0 && len(linkPlan.ToSync) == 0 {
 		fmt.Fprintln(p.Out, planText)
 		fmt.Fprintln(p.Out, "No changes made.")
 		printLinkNotes(notes, p.Err)
 		return nil
 	}
 
-	confirmed, err := p.Confirm(
-		planText,
-		fmt.Sprintf(`Type "yes" to create the %d symlink(s) listed above: `, len(linkPlan.ToCreate)),
-		fmt.Sprintf("Confirmation received; creating %d symlink(s).", len(linkPlan.ToCreate)),
-		"",
-	)
+	question, done := createPrompts(len(linkPlan.ToCreate), len(linkPlan.ToSync), anyCopy(linkPlan.ToCreate, harnessCopies))
+	confirmed, err := p.Confirm(planText, question, done, "")
 	if err != nil {
 		return err
 	}
 	if !confirmed {
 		return nil
 	}
-	if err := plan.CreateLinks(linkPlan.ToCreate, ctx, p.Out, p.Err); err != nil {
+	if err := plan.ApplyReconcile(plan.ReconcilePlan{LinkPlan: linkPlan}, ctx, p.Out, p.Err); err != nil {
 		return err
 	}
 	printLinkNotes(notes, p.Err)
@@ -540,12 +549,8 @@ func unlinkFlow(ctx harness.Context, p ui.Prompter) error {
 		return nil
 	}
 
-	confirmed, err := p.Confirm(
-		planText,
-		fmt.Sprintf(`Type "yes" to remove the %d managed symlink(s) listed above: `, len(unlinkPlan.ToRemove)),
-		fmt.Sprintf("Confirmation received; removing %d managed symlink(s).", len(unlinkPlan.ToRemove)),
-		"removal requires interactive confirmation; no changes made",
-	)
+	question, done := removePrompts(len(unlinkPlan.ToRemove), anyCopy(unlinkPlan.ToRemove, harnessCopies))
+	confirmed, err := p.Confirm(planText, question, done, "removal requires interactive confirmation; no changes made")
 	if err != nil {
 		return err
 	}
@@ -554,6 +559,54 @@ func unlinkFlow(ctx harness.Context, p ui.Prompter) error {
 	}
 	return plan.RemoveManagedLinks(unlinkPlan.ToRemove, ctx, p.Out, p.Err)
 }
+
+// syncFlow syncs every stale managed destination without prompting: it only
+// replaces managed symlinks and recorded copies, with the store as the source
+// of truth.
+func syncFlow(ctx harness.Context, p ui.Prompter) error {
+	syncPlan, err := plan.Sync(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(p.Out, plan.RenderSyncPlan(syncPlan, ctx))
+	if syncPlan.Empty() {
+		fmt.Fprintln(p.Out, "No changes made.")
+		return nil
+	}
+	return plan.ApplySync(syncPlan, ctx, p.Out, p.Err)
+}
+
+// createPrompts returns the confirmation question and acknowledgement for
+// creating and syncing entries. Plans that only create symlinks keep the
+// symlink wording.
+func createPrompts(create, sync int, copies bool) (question, done string) {
+	if sync == 0 && !copies {
+		return fmt.Sprintf(`Type "yes" to create the %d symlink(s) listed above: `, create),
+			fmt.Sprintf("Confirmation received; creating %d symlink(s).", create)
+	}
+	n := create + sync
+	return fmt.Sprintf(`Type "yes" to make the %d change(s) listed above: `, n),
+		fmt.Sprintf("Confirmation received; making %d change(s).", n)
+}
+
+// removePrompts returns the confirmation question and acknowledgement for
+// removing managed entries.
+func removePrompts(n int, copies bool) (question, done string) {
+	noun := "managed symlink(s)"
+	if copies {
+		noun = "managed symlink(s) and copies"
+	}
+	return fmt.Sprintf(`Type "yes" to remove the %d %s listed above: `, n, noun),
+		fmt.Sprintf("Confirmation received; removing %d %s.", n, noun)
+}
+
+func anyCopy[T any](items []T, copies func(T) bool) bool {
+	return slices.ContainsFunc(items, copies)
+}
+
+func harnessCopies(h harness.Harness) bool { return h.Copy }
+
+func cellCopies(c plan.SkillCell) bool { return c.Copy }
 
 // matrixReview builds the review for a Harnesses tab selection: the
 // instructions row becomes an instructions plan and the skill rows a skills
@@ -576,12 +629,12 @@ func matrixReview(matrix ui.SkillsMatrix, ctx harness.Context) func(map[string]b
 		if err != nil {
 			return ui.Review{}, false, err
 		}
-		skillsPlan, err := plan.SkillReconcile(matrixPlanCells(matrix), selected)
+		skillsPlan, err := plan.SkillReconcile(matrixPlanCells(matrix), selected, ctx.Store)
 		if err != nil {
 			return ui.Review{}, false, err
 		}
-		instructionsChange := len(reconcilePlan.ToCreate) > 0 || len(reconcilePlan.ToRemove) > 0
-		skillsChange := len(skillsPlan.ToCreate) > 0 || len(skillsPlan.ToRemove) > 0
+		instructionsChange := len(reconcilePlan.ToCreate) > 0 || len(reconcilePlan.ToSync) > 0 || len(reconcilePlan.ToRemove) > 0
+		skillsChange := len(skillsPlan.ToCreate) > 0 || len(skillsPlan.ToSync) > 0 || len(skillsPlan.ToRemove) > 0
 		if !instructionsChange && !skillsChange {
 			return ui.Review{}, false, nil
 		}
@@ -756,30 +809,26 @@ func skillsLinkFlow(ctx harness.Context, p ui.Prompter, name string) error {
 		return err
 	}
 	cells := skillCells(skills, ctx.Harnesses, true)
-	skillsPlan, err := plan.SkillLinks(cells)
+	skillsPlan, err := plan.SkillLinks(cells, ctx.Store)
 	if err != nil {
 		return err
 	}
 	planText := plan.RenderSkillLinkPlan(skillsPlan, ctx)
-	if len(skillsPlan.ToCreate) == 0 {
+	if len(skillsPlan.ToCreate) == 0 && len(skillsPlan.ToSync) == 0 {
 		fmt.Fprintln(p.Out, planText)
 		fmt.Fprintln(p.Out, "No changes made.")
 		return nil
 	}
 
-	confirmed, err := p.Confirm(
-		planText,
-		fmt.Sprintf(`Type "yes" to create the %d symlink(s) listed above: `, len(skillsPlan.ToCreate)),
-		fmt.Sprintf("Confirmation received; creating %d symlink(s).", len(skillsPlan.ToCreate)),
-		"",
-	)
+	question, done := createPrompts(len(skillsPlan.ToCreate), len(skillsPlan.ToSync), anyCopy(skillsPlan.ToCreate, cellCopies))
+	confirmed, err := p.Confirm(planText, question, done, "")
 	if err != nil {
 		return err
 	}
 	if !confirmed {
 		return nil
 	}
-	return plan.CreateSkillLinks(skillsPlan.ToCreate, ctx, p.Out, p.Err)
+	return plan.ApplySkills(plan.SkillsPlan{ToCreate: skillsPlan.ToCreate, ToSync: skillsPlan.ToSync}, ctx, p.Out, p.Err)
 }
 
 // skillsUnlinkFlow removes one installed skill's managed links. Reserved
@@ -797,7 +846,7 @@ func skillsUnlinkFlow(ctx harness.Context, p ui.Prompter, name string) error {
 		return err
 	}
 	cells := skillCells([]skill.Skill{s}, ctx.Harnesses, false)
-	skillsPlan, err := plan.SkillUnlinks(cells)
+	skillsPlan, err := plan.SkillUnlinks(cells, ctx.Store)
 	if err != nil {
 		return err
 	}
@@ -808,12 +857,8 @@ func skillsUnlinkFlow(ctx harness.Context, p ui.Prompter, name string) error {
 		return nil
 	}
 
-	confirmed, err := p.Confirm(
-		planText,
-		fmt.Sprintf(`Type "yes" to remove the %d managed symlink(s) listed above: `, len(skillsPlan.ToRemove)),
-		fmt.Sprintf("Confirmation received; removing %d managed symlink(s).", len(skillsPlan.ToRemove)),
-		"removal requires interactive confirmation; no changes made",
-	)
+	question, done := removePrompts(len(skillsPlan.ToRemove), anyCopy(skillsPlan.ToRemove, cellCopies))
+	confirmed, err := p.Confirm(planText, question, done, "removal requires interactive confirmation; no changes made")
 	if err != nil {
 		return err
 	}
@@ -853,6 +898,10 @@ func withRequired(s skill.Skill, installed []skill.Skill) ([]skill.Skill, error)
 // checkNoLinkedDependents fails when an installed skill that requires name
 // has a managed link in one of the harnesses.
 func checkNoLinkedDependents(ctx harness.Context, name string, installed []skill.Skill) error {
+	ledger, err := plan.LoadLedger(ctx.Store)
+	if err != nil {
+		return err
+	}
 	requires := skill.LoadRequires(installed)
 	var linked []string
 	for _, other := range installed {
@@ -860,11 +909,11 @@ func checkNoLinkedDependents(ctx harness.Context, name string, installed []skill
 			continue
 		}
 		for _, h := range ctx.Harnesses {
-			state, err := harness.TargetState(filepath.Join(h.SkillsDir, other.Name), other.SourceDir)
+			status, err := ledger.Status(filepath.Join(h.SkillsDir, other.Name), other.SourceDir, h.Copy)
 			if err != nil {
 				return err
 			}
-			if state == harness.Managed {
+			if status.State == harness.Managed {
 				linked = append(linked, fmt.Sprintf("%s (in %s)", other.Name, h.Name))
 			}
 		}
@@ -880,6 +929,10 @@ func checkNoLinkedDependents(ctx harness.Context, name string, installed []skill
 // row is the instructions; a harness without an instructions target shows
 // that cell as unavailable.
 func buildSkillsMatrix(ctx harness.Context, instructions bool, skills []skill.Skill, harnesses []harness.Harness) (ui.SkillsMatrix, error) {
+	ledger, err := plan.LoadLedger(ctx.Store)
+	if err != nil {
+		return ui.SkillsMatrix{}, err
+	}
 	matrix := ui.SkillsMatrix{
 		Skills:    make([]string, 0, len(skills)+1),
 		Harnesses: harnesses,
@@ -897,13 +950,14 @@ func buildSkillsMatrix(ctx harness.Context, instructions bool, skills []skill.Sk
 				Source:      ctx.SourceFile,
 				Target:      h.Target,
 				State:       harness.Absent,
+				Copy:        h.Copy,
 			}
 			if h.HasInstructions() {
-				state, err := harness.TargetState(h.Target, ctx.SourceFile)
+				status, err := ledger.Status(h.Target, ctx.SourceFile, h.Copy)
 				if err != nil {
 					return ui.SkillsMatrix{}, err
 				}
-				cell.State = state
+				cell.State, cell.Stale = status.State, status.Stale
 			} else {
 				cell.Unavailable = h.Name + " has no global instructions file."
 			}
@@ -917,7 +971,7 @@ func buildSkillsMatrix(ctx harness.Context, instructions bool, skills []skill.Sk
 		matrix.Skills = append(matrix.Skills, s.Name)
 		for _, h := range harnesses {
 			target := filepath.Join(h.SkillsDir, s.Name)
-			state, err := harness.TargetState(target, s.SourceDir)
+			status, err := ledger.Status(target, s.SourceDir, h.Copy)
 			if err != nil {
 				return ui.SkillsMatrix{}, err
 			}
@@ -927,11 +981,13 @@ func buildSkillsMatrix(ctx harness.Context, instructions bool, skills []skill.Sk
 				HarnessName: h.Name,
 				Source:      s.SourceDir,
 				Target:      target,
-				State:       state,
+				State:       status.State,
+				Stale:       status.Stale,
+				Copy:        h.Copy,
 				Unavailable: harness.SkillUnavailableReason(h, s.Name),
 			}
 			matrix.Cells[cell.Key()] = cell
-			if state == harness.Managed {
+			if status.State == harness.Managed {
 				matrix.Initial[cell.Key()] = true
 			}
 		}
@@ -971,6 +1027,7 @@ func matrixPlanCells(matrix ui.SkillsMatrix) []plan.SkillCell {
 				Source:      cell.Source,
 				Target:      cell.Target,
 				Unavailable: cell.Unavailable,
+				Copy:        cell.Copy,
 			})
 		}
 	}
@@ -988,6 +1045,7 @@ func skillCells(skills []skill.Skill, harnesses []harness.Harness, withAvailabil
 				HarnessName: h.Name,
 				Source:      s.SourceDir,
 				Target:      filepath.Join(h.SkillsDir, s.Name),
+				Copy:        h.Copy,
 			}
 			if withAvailability {
 				cell.Unavailable = harness.SkillUnavailableReason(h, s.Name)
@@ -1006,13 +1064,17 @@ func printNoSkills(ctx harness.Context, out io.Writer) {
 
 // managedSelection collects the IDs whose target is already a managed link.
 func managedSelection(harnesses []harness.Harness, ctx harness.Context) (map[string]bool, error) {
+	ledger, err := plan.LoadLedger(ctx.Store)
+	if err != nil {
+		return nil, err
+	}
 	selected := make(map[string]bool)
 	for _, h := range harnesses {
-		state, err := harness.TargetState(h.Target, ctx.SourceFile)
+		status, err := ledger.Status(h.Target, ctx.SourceFile, h.Copy)
 		if err != nil {
 			return nil, err
 		}
-		if state == harness.Managed {
+		if status.State == harness.Managed {
 			selected[h.ID] = true
 		}
 	}

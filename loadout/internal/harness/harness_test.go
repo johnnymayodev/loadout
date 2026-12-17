@@ -627,3 +627,32 @@ func TestBuildContextStore(t *testing.T) {
 		t.Errorf("relative store error = %v", err)
 	}
 }
+
+func TestWithCopy(t *testing.T) {
+	home := t.TempDir()
+	ctx, err := BuildContext(lookupFrom(map[string]string{"HOME": home}), home, filepath.Join(home, ".loadout"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !harnessByID(t, ctx, "antigravity").Copy {
+		t.Fatal("antigravity should copy by default")
+	}
+	if harnessByID(t, ctx, "claude").Copy {
+		t.Fatal("claude should link by default")
+	}
+
+	next, err := ctx.WithCopy(map[string]bool{"antigravity": false, "claude": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if harnessByID(t, next, "antigravity").Copy || !harnessByID(t, next, "claude").Copy {
+		t.Error("overrides were not applied")
+	}
+	if !harnessByID(t, ctx, "antigravity").Copy || harnessByID(t, ctx, "claude").Copy {
+		t.Error("WithCopy changed the original context")
+	}
+
+	if _, err := ctx.WithCopy(map[string]bool{"nope": true}); err == nil || !strings.Contains(err.Error(), `unknown harness "nope"`) {
+		t.Errorf("unknown harness error = %v", err)
+	}
+}

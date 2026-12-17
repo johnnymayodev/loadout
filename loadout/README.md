@@ -2,7 +2,8 @@
 
 `loadout` is a Go CLI and TUI that downloads global instructions and skills
 from the [Loadout](../README.md) repository into a managed store, then symlinks
-them into the global locations of supported AI coding harnesses.
+them into the global locations of supported AI coding harnesses. Harnesses
+that cannot read through symlinks get copies instead (see [Copy mode](#copy-mode)).
 
 ```text
 ~/.loadout/                           the store (default path)
@@ -16,7 +17,8 @@ The store mirrors the repository layout. The instructions file is not named
 instructions.
 
 Links are per file and per skill. Existing files, directories, and unrelated
-symlinks are never overwritten.
+symlinks are never overwritten. The store is the single source of truth:
+copies are overwritten from it, never the other way round.
 
 > **Upgrading from agent-links 0.6.x:** the tool is now `loadout`. Its store
 > defaults to `~/.loadout` (was `~/.global-agents`), its config lives in
@@ -122,6 +124,7 @@ loadout skills [--all]           open the Harnesses tab (non-terminal: skills ta
 loadout skills --list [--all]    print the installed skills matrix
 loadout skills link <skill>      preview and confirm linking one skill and the skills it requires
 loadout skills unlink <skill>    preview and confirm unlinking one skill
+loadout sync                     re-copy stale copies and fix each managed link's form, without prompting
 loadout catalog                  same as loadout (non-terminal: catalog --list)
 loadout catalog --list           print every item in the source and its store state
 loadout --help                   print usage
@@ -170,9 +173,14 @@ screen that shows the exact plan before anything happens.
   unlink. The same requirements hold in each harness: linking a skill links
   the skills it requires there, and a skill stays linked while a skill linked
   in that harness requires it.
-- **Settings** shows the store path and the repository. Changing the store
-  path moves the store and repoints every harness symlink into it, in one
-  reviewed plan. Changing the repository downloads the new catalog.
+  A `↻` cell is a managed copy or link that is out of sync with the store;
+  the review resyncs it.
+- **Settings** shows the store path, the repository, and which harnesses
+  copy. Changing the store path moves the store and repoints every harness
+  symlink into it, in one reviewed plan. Changing the repository downloads
+  the new catalog. Changing Copy (comma-separated harness IDs, or `none`)
+  saves the setting and converts the affected destinations in one reviewed
+  plan.
 
 | Screen     | Keys                                                                                   |
 | ---------- | -------------------------------------------------------------------------------------- |
@@ -191,14 +199,21 @@ The config file is `${XDG_CONFIG_HOME:-~/.config}/loadout/config.json`
 (absolute `XDG_CONFIG_HOME` only):
 
 ```json
-{ "store": "/Users/me/.loadout", "repo": "johnnymayodev/loadout@main" }
+{
+  "store": "/Users/me/.loadout",
+  "repo": "johnnymayodev/loadout@main",
+  "copy": { "antigravity": true, "claude": false }
+}
 ```
 
-A missing file means the defaults: the store at `~/.loadout` and the
-repository `johnnymayodev/loadout@main`. The Settings tab writes this file.
+A missing file means the defaults: the store at `~/.loadout`, the
+repository `johnnymayodev/loadout@main`, and copies only for Antigravity.
+`copy` overrides the default per harness ID; an unknown ID is an error. The
+Settings tab writes this file.
 
 - `.loadout.json` in the store records each installed item with its
-  source and content hash. loadout only overwrites or deletes items listed
+  source and content hash, and each copy loadout wrote with its target and
+  content hash. loadout only overwrites or deletes items listed
   there, so a hand-made file in the store is never touched.
 - Repositories download as one tarball from `codeload.github.com`. Only
   `AGENTS.global.md` and `skills/` are kept. Links, unsafe paths, and
@@ -237,6 +252,28 @@ repository `johnnymayodev/loadout@main`. The Settings tab writes this file.
   absolute `XDG_CONFIG_HOME`.
 - Claude reserves the skill names `synced` and the `anthropic-skills` namespace.
 - A non-empty `$CODEX_HOME/AGENTS.override.md` takes precedence over `AGENTS.md`.
+
+## Copy mode
+
+Some harnesses resolve symlinks and refuse paths outside their own
+directories; Antigravity blocks reads under `~/.loadout`. For these,
+loadout writes a real copy of the item instead of a symlink.
+
+- Copy mode is set per harness. Antigravity copies by default; change it in
+  Settings or with `copy` in `config.json`.
+- A copy is managed only when `.loadout.json` records it. Unrecorded files
+  at the target are conflicts and are never overwritten.
+- A copy is out of sync when its content differs from the store (an edit to
+  the copy, or a store update), or when a managed entry has the wrong form for
+  its harness (a symlink where a copy belongs, or the reverse).
+- Updating an item in the Catalog re-copies its copies. The Harnesses tab
+  marks out-of-sync entries with `↻` and its review resyncs them, and
+  `loadout sync` resyncs everything without prompting. Changes made to a
+  copy are overwritten.
+- Each copy is written beside its target and swapped in, so a failure leaves
+  the old entry in place. Skills containing symlinks or special files cannot
+  be copied.
+- Releases before copy mode reject a manifest that records copies.
 
 ## Skills
 

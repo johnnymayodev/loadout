@@ -28,7 +28,10 @@ absolute `HOME` the CLI receives.
 
 Each instructions file and each skill directory is linked individually. The
 tool never replaces a harness's whole configuration or skills directory, and it
-never overwrites an existing file, directory, or unrelated symlink.
+never overwrites an existing file, directory, or unrelated symlink. Harnesses
+in copy mode (`Harness.Copy`, Antigravity by default, overridable per harness
+in the config's `copy` map) get a recorded copy instead of a symlink; the store
+stays the single source of truth.
 
 `README.md` is the user-facing source of truth for commands, the tabs, the
 supported-harness table, exit codes, and installation. Keep it in sync with
@@ -51,10 +54,10 @@ internal/harness          environment/path resolution, harness definitions,
                           target-state classification, installation detection
 internal/skill            skill name validation, matrix cell keys, SKILL.md
                           metadata (usage, requires), and requirement sets
-internal/config           config file (store path, source repo) load and save
+internal/config           config file (store path, source repo, copy overrides) load and save
 internal/store            store manifest, item content hash, local-edit detection
 internal/catalog          source catalogs (local checkout or GitHub tarball)
-internal/plan             planning, applying, and rendering symlink mutations
+internal/plan             planning, applying, and rendering symlink and copy mutations
 internal/ui               plain-text Prompter and the Bubble Tea tabs (Catalog,
                           Harnesses matrix, Settings)
 internal/runner           tests for run.sh (test-only package)
@@ -101,6 +104,9 @@ The store's `.loadout.json` manifest (`internal/store`) lists the items the
 tool installed, with their source and a content hash. Hashes cover relative
 paths, file bytes, directories, and the executable bit, not other permission
 bits; a store item that no longer matches its recorded hash has local edits.
+The manifest's `copies` list records each copy written into a harness (target,
+item ID, hash at write time). Older binaries reject a manifest with `copies`,
+because manifests are decoded with unknown fields disallowed.
 
 `store.LoadInstalled` is the only way flows learn what to link: the
 instructions flag and every installed skill, sorted by name. An installed
@@ -126,8 +132,12 @@ omitted from instruction flows and appears only in the skills matrix.
 
 `harness.TargetState` classifies a destination as `managed` (symlink to the
 canonical source), `symlink` (a different symlink), `path` (regular file or
-directory), or `absent`. Plans are built from that state and every destination
-is re-checked immediately before mutation.
+directory), or `absent`. `plan.Ledger` refines that with the manifest's copies:
+a `path` recorded as a copy of the item is managed too, and `Status` reports
+whether a managed entry is stale (wrong form for its harness's mode, content
+differs from the store, or recorded for another item) and whether a copy was
+edited since it was written. Plans are built from that state and every
+destination is re-checked immediately before mutation.
 
 Keep these invariants when changing plan or flow code:
 
@@ -137,6 +147,14 @@ Keep these invariants when changing plan or flow code:
   managed links in place.
 - Unlink only removes links this tool manages; everything else is reported as
   left untouched.
+- Copies: only a path recorded in the manifest's `copies` is a managed copy.
+  A copy is staged beside its target (`.loadout-<random>`) and renamed into
+  place; a resync renames the old entry aside, swaps the new one in, and
+  restores the old entry on failure. Record the copy after placing it, and
+  forget it before removing it. Copying refuses symlinks and special files
+  in the source. Plans apply create, then sync, then remove. `plan.Sync` and
+  `loadout sync` resync every stale managed entry without a prompt; a store
+  update re-copies the item's copies, and a failed re-copy only warns.
 - Instructions and skills are independent; skills mode does not create or
   require the instructions file.
 - Instruction and skill actions are planned and reviewed separately, and the
