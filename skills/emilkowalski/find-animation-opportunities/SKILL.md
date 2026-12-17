@@ -4,6 +4,7 @@ description: Search a codebase or UI for places that don't animate but should, a
 disable-model-invocation: true
 metadata:
   usage: "Run /find-animation-opportunities to find places in an app that should animate. Finds high-value motion opportunities and filters out places that should stay static."
+  requires: choreograph
 ---
 
 # Finding Animation Opportunities

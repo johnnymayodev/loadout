@@ -4,6 +4,7 @@ description: Build drag, swipe, and sheet interactions that track the finger 1:1
 disable-model-invocation: true
 metadata:
   usage: "Run /gestures when building or fixing drag, swipe, fling, or sheet interactions. Keeps gestures tracking 1:1 with the finger and interruptible mid-flight."
+  requires: pick-ui-library
 ---
 
 # Gesture-Driven UI

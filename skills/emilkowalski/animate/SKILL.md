@@ -4,6 +4,7 @@ description: Build an animation from scratch, making the decisions in the order 
 disable-model-invocation: true
 metadata:
   usage: "Run /animate when animating a web component or adding motion. Decides whether to animate, picks the tool, easing, and duration, and writes the implementation."
+  requires: choreograph pick-ui-library
 ---
 
 # Building Animations

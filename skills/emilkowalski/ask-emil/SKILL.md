@@ -1,14 +1,17 @@
 ---
 name: ask-emil
-description: Ask which skill or flow fits your situation. A router over the skills in this repo.
-disable-model-invocation: true
+description: Entry point and router for Emil Kowalski's UI and animation skill suite. Use ONLY when the user explicitly asks to use Emil's skills (e.g. "let's use Emil's skills", "use Emil's animation skills", "ask Emil", "which Emil skill fits"). Never trigger automatically on general UI, design, or animation requests.
 metadata:
-  usage: "Run /ask-emil and describe what you are trying to build or fix. It points you to the right skill or workflow from the emilkowalski set."
+  usage: "Say 'let's use Emil's skills' (or run /ask-emil) to opt into Emil Kowalski's UI and animation suite for the session. Loads and runs the right sibling skills without letting them auto-trigger on normal prompts."
+  requires: animate animate-expo animation-performance animation-vocabulary apple-design ask-sonner break-ui choreograph emil-design-eng emil-prototype find-animation-opportunities fix-layout-shift gestures improve-animations interrupt-ui learn-taste mobile-native pick-ui-library remove-animations review-animations write-swift
 ---
 
 # Ask Emil
 
-Before stating what a skill does or recommending one, read that skill's SKILL.md: the summaries here are for orientation only. Then recommend **one** skill (or one short sequence) for the user's situation, say why in a sentence, and name the skill they'd reach for next. Don't list the whole map back at them.
+All 21 sibling skills in this suite set `disable-model-invocation: true` so they never trigger on normal prompts and cannot be invoked through the Skill tool. Load any sibling skill by reading `../<skill>/SKILL.md` (and any companion file it references, such as `RECIPES.md`, `AUDIT.md`, `PICKER.md`, `STANDARDS.md`, `CATALOG.md`, `API.md`, or `PLAN-TEMPLATE.md`) relative to this skill's directory.
+
+- **When the user asks to work with Emil's skills** (for example *"let's use Emil's skills to work on this UI"*): pick the right starting skill from the flows below, read its `../<skill>/SKILL.md`, and follow its workflow directly. If the request is broad, inspect the UI or ask one concise question to choose the starting skill first. Stay in Emil-skills mode for the rest of the task—when moving to the next phase, following a `../<skill>/...` link, or needing underlying craft knowledge, read the matching sibling `../<skill>/SKILL.md` directly and follow it.
+- **When the user is only asking which skill fits:** read the candidate skill's `../<skill>/SKILL.md` first (the summaries here are for orientation only), then recommend **one** skill (or one short sequence) for their situation, say why in a sentence, and name what comes next. Don't list the whole map back at them.
 
 A **flow** is a path through the skills. Most UI work travels one **main flow**, from idea to shipped. Some skills are **upkeep** you run on a codebase that already exists, some are **references** that sit underneath everything, and a few stand alone.
 
@@ -46,7 +49,7 @@ These three cover different questions. If the user isn't sure which, ask whether
 
 ## References underneath
 
-Model-invoked skills the others lean on. Reach for them directly when the **knowledge**, not a process, is what's missing.
+Reference skills the others lean on. Because they stay explicit-only (`disable-model-invocation: true`), read `../<skill>/SKILL.md` directly during an Emil-skills session whenever the **knowledge**, not a process, is what's missing—or invoke them directly with `/`.
 
 - **`/emil-design-eng`**: the core philosophy for UI polish, component interactions, and the invisible details. The fallback when no narrower skill fits.
 - **`/apple-design`**: Apple's principles for interface design and fluid, physical motion, translated for the web.

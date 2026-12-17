@@ -4,6 +4,7 @@ description: Survey a codebase's animation and motion code as a senior motion ad
 disable-model-invocation: true
 metadata:
   usage: "Run /improve-animations to audit motion across a codebase. Produces a prioritized animation audit and self-contained implementation plans without editing source code."
+  requires: choreograph review-animations
 ---
 
 # Improving Animations

@@ -4,6 +4,7 @@ description: Reviews animation and motion code against a high craft bar derived 
 disable-model-invocation: true
 metadata:
   usage: "Run /review-animations on a diff or component. Critiques easing, duration, interruptibility, and motion craft against a strict bar."
+  requires: choreograph
 ---
 
 # Reviewing Animations

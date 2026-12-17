@@ -4,6 +4,7 @@ description: Apple's approach to interface design and fluid, physical motion, tr
 disable-model-invocation: true
 metadata:
   usage: "Run /apple-design when building Apple-inspired web interfaces. Translates Apple HIG principles and fluid, physical motion patterns to the web."
+  requires: animation-performance
 ---
 
 # Apple Design

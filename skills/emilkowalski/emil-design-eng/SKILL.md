@@ -4,6 +4,7 @@ description: Emil Kowalski's design-engineering philosophy for UI polish, compon
 disable-model-invocation: true
 metadata:
   usage: "Run /emil-design-eng when building or refining web interfaces. Applies Emil Kowalski's design-engineering bar across layout, micro-interactions, and animation."
+  requires: choreograph
 ---
 
 # Design Engineering
