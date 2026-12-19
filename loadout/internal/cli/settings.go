@@ -31,7 +31,7 @@ func (s *tuiState) settingsFlow() ui.SettingsFlow {
 	flow := ui.SettingsFlow{
 		Store:      harness.DisplayPath(s.ctx.Store, s.ctx.Home),
 		Repo:       s.cfg.Repo,
-		Copy:       copyValue(s.ctx.Harnesses),
+		Harnesses:  copyChoices(s.ctx.Harnesses),
 		ConfigPath: harness.DisplayPath(s.configPath, s.ctx.Home),
 		Review:     s.settingsReview,
 	}
@@ -63,6 +63,15 @@ func (s *tuiState) settingsReview(field ui.SettingsField, value string) (ui.Revi
 		return s.copyReview(value)
 	}
 	return s.repoReview(value)
+}
+
+// copyChoices lists every harness for the Settings Copy picker.
+func copyChoices(harnesses []harness.Harness) []ui.CopyChoice {
+	choices := make([]ui.CopyChoice, 0, len(harnesses))
+	for _, h := range harnesses {
+		choices = append(choices, ui.CopyChoice{ID: h.ID, Name: h.Name, Copy: h.Copy})
+	}
+	return choices
 }
 
 // copyValue lists the harnesses that hold copies, or "none".
