@@ -272,6 +272,9 @@ type tabsModel struct {
 	editing     bool
 	input       textinput.Model
 	inputErr    string
+	picking     bool            // the Copy picker is open
+	pickCursor  int             // the focused harness in the picker
+	picked      map[string]bool // harness ID → copies, while picking
 
 	result       string
 	resultFailed bool
@@ -398,6 +401,12 @@ func (m *tabsModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.requestQuit(armed)
 		}
 		return m.updateSettingsInput(msg)
+	}
+	if m.tab == TabSettings && m.picking {
+		if msg.String() == "ctrl+c" {
+			return m.requestQuit(armed)
+		}
+		return m.updateSettingsPicker(msg)
 	}
 
 	atTop := m.tab != TabHarnesses || m.harness.step != stepReview
@@ -954,6 +963,9 @@ func (m *tabsModel) View() tea.View {
 		keys = settingsKeys{}
 		if m.editing {
 			keys = editKeys{}
+		}
+		if m.picking {
+			keys = pickKeys{}
 		}
 	default:
 		if m.harness.step != stepReview {

@@ -27,7 +27,7 @@ func (r *settingsRecorder) flow() SettingsFlow {
 		ConfigPath: "~/.config/loadout/config.json",
 		Where:      r.repo,
 		Review: func(field SettingsField, value string) (Review, bool, error) {
-			r.reviews = append(r.reviews, []string{"store", "repo"}[field]+"="+value)
+			r.reviews = append(r.reviews, []string{"store", "repo", "copy"}[field]+"="+value)
 			switch {
 			case value == "bad":
 				return Review{}, false, errors.New("invalid value")
@@ -203,5 +203,74 @@ func TestSettingsStoreApplyUpdatesCatalog(t *testing.T) {
 	}
 	if rec.builds != 2 {
 		t.Errorf("Settings built %d times, want 2", rec.builds)
+	}
+}
+
+func TestSettingsCopyPicker(t *testing.T) {
+	rec := &settingsRecorder{store: "~/.loadout", repo: "me/agents@main"}
+	var fetches []string
+	m := newSettingsTabs(t, rec, &fetches)
+	m.settings.Harnesses = []CopyChoice{
+		{ID: "claude", Name: "Claude Code"},
+		{ID: "codex", Name: "Codex"},
+		{ID: "antigravity", Name: "Antigravity", Copy: true},
+	}
+	if view := viewText(m); !strings.Contains(view, "  Copy   antigravity") {
+		t.Fatalf("copy row missing:\n%s", view)
+	}
+
+	press(m, keyRune('j'), keyRune('j'), keyEnter())
+	if !m.picking || m.editing {
+		t.Fatalf("picking = %v, editing = %v", m.picking, m.editing)
+	}
+	view := viewText(m)
+	for _, want := range []string{"❯ [ ] Claude Code (claude)", "[ ] Codex (codex)", "[x] Antigravity (antigravity)", "space toggle", "esc cancel"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("picker missing %q:\n%s", want, view)
+		}
+	}
+
+	// Tab and quit keys do nothing while picking.
+	press(m, keyRune('q'), keyRune('2'), keyTab())
+	if m.tab != TabSettings || !m.picking {
+		t.Fatalf("tab = %v, picking = %v", m.tab, m.picking)
+	}
+
+	// esc discards the picks.
+	press(m, keySpace(), keyEsc())
+	if m.picking || len(rec.reviews) != 0 {
+		t.Fatalf("esc: picking = %v, reviews = %v", m.picking, rec.reviews)
+	}
+
+	// Toggle claude on and antigravity off (moving up wraps), then review.
+	press(m, keyEnter(), keySpace(), keyRune('k'), keySpace(), keyEnter())
+	if len(rec.reviews) != 1 || rec.reviews[0] != "copy=claude" {
+		t.Fatalf("reviews = %v", rec.reviews)
+	}
+	if m.picking || m.screen != screenReview {
+		t.Fatalf("picking = %v, screen = %v", m.picking, m.screen)
+	}
+
+	// No picks reviews "none".
+	press(m, keyEsc())
+	press(m, keyEnter(), keyRune('j'), keyRune('j'), keySpace(), keyEnter())
+	if got := rec.reviews[len(rec.reviews)-1]; got != "copy=none" {
+		t.Fatalf("last review = %q", got)
+	}
+}
+
+func TestSettingsCopyPickerError(t *testing.T) {
+	m := newSettingsTabs(t, &settingsRecorder{}, new([]string))
+	m.settings.Harnesses = []CopyChoice{{ID: "claude", Name: "Claude Code"}}
+	m.settings.Review = func(SettingsField, string) (Review, bool, error) {
+		return Review{}, false, errors.New("cannot convert")
+	}
+	press(m, keyRune('j'), keyRune('j'), keyEnter(), keyEnter())
+	if !m.picking || !strings.Contains(viewText(m), "error: cannot convert") {
+		t.Fatalf("picking = %v:\n%s", m.picking, viewText(m))
+	}
+	press(m, keySpace())
+	if strings.Contains(viewText(m), "cannot convert") {
+		t.Error("error still shown after toggling")
 	}
 }

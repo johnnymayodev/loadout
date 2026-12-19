@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 )
@@ -23,8 +25,10 @@ var settingsLabels = []string{"Store", "Repo ", "Copy "}
 type SettingsFlow struct {
 	Store      string // the store's display path
 	Repo       string // the saved repository
-	Copy       string // the harness IDs that hold copies, comma-separated
-	ConfigPath string // where both are saved, for display
+	ConfigPath string // where the settings are saved, for display
+
+	// Harnesses are the choices of the Copy picker, in display order.
+	Harnesses []CopyChoice
 
 	// Warning explains why the store should move, or is "".
 	Warning string
@@ -35,8 +39,31 @@ type SettingsFlow struct {
 	Where string
 
 	// Review validates an edited value and returns its review. ok is false
-	// when the value is unchanged; err is shown under the input.
+	// when the value is unchanged; err is shown under the input. For
+	// SettingCopy, value is the picked harness IDs, comma-separated, or
+	// "none".
 	Review func(field SettingsField, value string) (review Review, ok bool, err error)
+}
+
+// CopyChoice is one harness in the Copy picker.
+type CopyChoice struct {
+	ID   string
+	Name string
+	Copy bool // the harness holds copies now
+}
+
+// copyValue lists the IDs of the harnesses that hold copies, or "none".
+func copyValue(choices []CopyChoice, copies func(CopyChoice) bool) string {
+	var ids []string
+	for _, c := range choices {
+		if copies(c) {
+			ids = append(ids, c.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return "none"
+	}
+	return strings.Join(ids, ", ")
 }
 
 // Settings key bindings.
@@ -62,12 +89,22 @@ type editKeys struct{}
 func (editKeys) ShortHelp() []key.Binding  { return []key.Binding{keyReview, keyCancel} }
 func (editKeys) FullHelp() [][]key.Binding { return [][]key.Binding{{keyReview, keyCancel}} }
 
+// pickKeys is the help layout while the Copy picker is open.
+type pickKeys struct{}
+
+func (pickKeys) ShortHelp() []key.Binding {
+	return []key.Binding{keyMove, keyToggle, keyReview, keyCancel}
+}
+func (pickKeys) FullHelp() [][]key.Binding {
+	return [][]key.Binding{{keyMove, keyToggle, keyReview, keyCancel}}
+}
+
 func (m *tabsModel) settingsValue(field SettingsField) string {
 	switch field {
 	case SettingStore:
 		return m.settings.Store
 	case SettingCopy:
-		return m.settings.Copy
+		return copyValue(m.settings.Harnesses, func(c CopyChoice) bool { return c.Copy })
 	}
 	return m.settings.Repo
 }
@@ -80,6 +117,14 @@ func (m *tabsModel) updateSettings(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.settingsRow = (m.settingsRow + len(settingsLabels) - 1) % len(settingsLabels)
 	case key.Matches(msg, keyDownward):
 		m.settingsRow = (m.settingsRow + 1) % len(settingsLabels)
+	case key.Matches(msg, keyEdit) && m.settings.Review != nil && SettingsField(m.settingsRow) == SettingCopy:
+		m.picking = true
+		m.inputErr = ""
+		m.pickCursor = 0
+		m.picked = make(map[string]bool, len(m.settings.Harnesses))
+		for _, c := range m.settings.Harnesses {
+			m.picked[c.ID] = c.Copy
+		}
 	case key.Matches(msg, keyEdit) && m.settings.Review != nil:
 		m.editing = true
 		m.inputErr = ""
@@ -127,6 +172,65 @@ func (m *tabsModel) stopEditing() {
 	m.input.Blur()
 }
 
+// updateSettingsPicker handles a key while the Copy picker is open: arrows
+// move, space toggles the focused harness, enter reviews the picks, and esc
+// cancels.
+func (m *tabsModel) updateSettingsPicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	n := len(m.settings.Harnesses)
+	switch {
+	case key.Matches(msg, keyCancel):
+		m.stopPicking()
+	case key.Matches(msg, keyUpward) && n > 0:
+		m.pickCursor = (m.pickCursor + n - 1) % n
+	case key.Matches(msg, keyDownward) && n > 0:
+		m.pickCursor = (m.pickCursor + 1) % n
+	case key.Matches(msg, keyToggle) && n > 0:
+		id := m.settings.Harnesses[m.pickCursor].ID
+		m.picked[id] = !m.picked[id]
+		m.inputErr = ""
+	case key.Matches(msg, keyReview):
+		value := copyValue(m.settings.Harnesses, func(c CopyChoice) bool { return m.picked[c.ID] })
+		review, ok, err := m.settings.Review(SettingCopy, value)
+		if err != nil {
+			m.inputErr = err.Error()
+			return m, nil
+		}
+		m.stopPicking()
+		if !ok {
+			m.status = statusNoChanges
+			return m, nil
+		}
+		m.review = review
+		m.reviewOffset = 0
+		m.screen = screenReview
+	}
+	return m, nil
+}
+
+func (m *tabsModel) stopPicking() {
+	m.picking = false
+	m.picked = nil
+	m.inputErr = ""
+}
+
+// pickerLines renders the Copy picker: one checkbox per harness.
+func (m *tabsModel) pickerLines(t theme, inner int) []string {
+	lines := make([]string, 0, len(m.settings.Harnesses))
+	for i, c := range m.settings.Harnesses {
+		box := "[ ]"
+		if m.picked[c.ID] {
+			box = "[x]"
+		}
+		text := box + " " + c.Name + " (" + c.ID + ")"
+		if i == m.pickCursor {
+			lines = append(lines, t.bar.Render(padRight(truncateCell("    ❯ "+text, inner), inner)))
+		} else {
+			lines = append(lines, "      "+text)
+		}
+	}
+	return lines
+}
+
 // settingsSections renders the Settings tab: the rows, then the warning,
 // the input error, the flag note, and where the settings are saved.
 func (m *tabsModel) settingsSections(t theme, inner int) []string {
@@ -135,6 +239,9 @@ func (m *tabsModel) settingsSections(t theme, inner int) []string {
 		switch {
 		case i == m.settingsRow && m.editing:
 			sections = append(sections, t.accent.Render("❯ ")+label+"  "+m.input.View())
+		case i == m.settingsRow && m.picking:
+			sections = append(sections, t.accent.Render("❯ ")+label+"  "+t.faint.Render("space toggles copying for a harness"))
+			sections = append(sections, m.pickerLines(t, inner)...)
 		case i == m.settingsRow:
 			sections = append(sections, t.bar.Render(padRight(truncateCell("❯ "+label+"  "+m.settingsValue(SettingsField(i)), inner), inner)))
 		default:

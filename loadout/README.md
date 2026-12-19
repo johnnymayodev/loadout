@@ -178,16 +178,16 @@ screen that shows the exact plan before anything happens.
 - **Settings** shows the store path, the repository, and which harnesses
   copy. Changing the store path moves the store and repoints every harness
   symlink into it, in one reviewed plan. Changing the repository downloads
-  the new catalog. Changing Copy (comma-separated harness IDs, or `none`)
-  saves the setting and converts the affected destinations in one reviewed
-  plan.
+  the new catalog. Editing Copy opens a checklist of every harness: toggle
+  the ones that should get copies, and the review saves the setting and
+  converts the affected destinations in one plan.
 
 | Screen     | Keys                                                                                   |
 | ---------- | -------------------------------------------------------------------------------------- |
 | Any tab    | `tab`/`shift+tab` or `1`-`3` switch tabs, `q` quit, `?` all keys                       |
 | Catalog    | `↑`/`↓` move, `h` how to use, `space` download or delete, `g` toggle group, `a` select all, `n` select none, `u` update, `U` update all, `r` reset, `enter` review |
 | Harnesses  | `↑`/`↓` items, `←`/`→` harnesses, `space` toggle, `s` toggle row (item in every harness), `c` toggle column (every item in harness), `a` select all, `n` select none, `r` reset, `enter` review |
-| Settings   | `↑`/`↓` move, `enter` edit; while editing, `enter` review and `esc` cancel             |
+| Settings   | `↑`/`↓` move, `enter` edit; while editing, `enter` review and `esc` cancel; in the Copy checklist, `↑`/`↓` move and `space` toggle |
 | Review     | `enter` apply, `esc` back, `pgup`/`pgdown` scroll, `ctrl+c` cancel                     |
 
 With pending changes, switching tabs is blocked and `q` asks again before
