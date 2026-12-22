@@ -5,6 +5,8 @@ description: >-
   and working web dashboards. Use for new frontend work, redesigns or generic AI-looking UI.
   Includes brief-specific art direction, plain language and a local responsive browser check.
 disable-model-invocation: true
+metadata:
+  usage: "Run /taste-skill when designing, building, or critiquing websites, landing pages, portfolios, or dashboards. It guides art direction, plain language, and responsive browser checks."
 ---
 
 # Taste Skill 2.6
