@@ -29,6 +29,8 @@ GOOD ✅
 
 > My "new worktree" default was ignored when starting new threads on existing worktrees. Super unintuitive. Now your preferences always apply.
 
+Include a brief Verification section stating how you proved the change (repro command output, temporary test run before cleanup, scenario run, or before/after captures). When no permanent test cleared the repo's bar, write `Tests kept: none` and show the proof instead.
+
 Do not add co-author trailers or mention the model or harness that made the change.
 
 If the branch has not been pushed yet, fetch and rebase it onto the latest base branch (usually `main`) before opening. Once it is pushed, do not force-push; merge the base in, and ask before rewriting published history. A request to open a PR includes pushing the branch.
