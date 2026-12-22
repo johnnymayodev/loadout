@@ -40,7 +40,7 @@ Size the feature first, because size picks the route:
 ### The main flow
 
 1. **Sharpen**: `/grill-with-docs` interviews the user and keeps `GLOSSARY.md` and ADRs up to date.
-   Use `/grill-me` only when there is no repo to write those into.
+   Use `/grilling` only when there is no repo to write those into.
 2. **Detours**, only when a question can't be settled in conversation:
    - `/prototype`: "does this logic feel right" or "what should this look like".
    - `/research`: a fact lives outside the repo (third-party API, docs). It runs in the background.
