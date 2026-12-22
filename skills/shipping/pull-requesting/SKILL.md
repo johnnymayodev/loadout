@@ -31,7 +31,7 @@ GOOD ✅
 
 Do not add co-author trailers or mention the model or harness that made the change.
 
-If the branch has not been pushed yet, fetch and rebase it onto the latest base branch (usually `main`) before opening. Once it is pushed, do not force-push; merge the base in, and ask before rewriting published history. A request to open a PR includes pushing the branch.
+If the branch has not been pushed yet, fetch and rebase it onto the latest base branch (usually `main`) before opening. Once it is pushed, do not force-push; merge the base in, and ask before rewriting published history. The exception is a `full-send` or `half-send` request, which already allows rebasing this task's own branch and pushing it with `--force-with-lease`. A request to open a PR includes pushing the branch.
 
 Before submission, check the title, description, quotes, and attachments for secrets and private details.
 

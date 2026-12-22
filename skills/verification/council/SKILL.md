@@ -45,5 +45,8 @@ If a delegate gives no score, write `no score`. Do not invent one.
 Put the same results in the final reply only.
 
 If you agree with their recommendations, make the changes and request a fresh
-review after. Continue this process until all delegates are satisfied with the
-outcome, or every delegate has reached the target score.
+review after. Continue until all delegates are satisfied with the outcome, or
+every delegate has reached the target score, for at most 3 rounds unless the
+user sets another limit. If findings are still disputed after the last round,
+show both sides briefly and let the user decide. Reaching the limit is not
+approval.

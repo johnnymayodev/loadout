@@ -18,7 +18,7 @@
 
 ### Blast Radius
 
-- Never touch production live databases unless explicitly told to. When a task is adjacent to any of them, name what you're about to do and ask before doing it.
+- Never touch production live databases unless explicitly told to. Before running anything that connects to one or could change its data, name what you're about to do and ask. Reading or editing related code, schemas, or migration files needs no approval.
 
 ## Software installation and downloads
 
@@ -37,7 +37,7 @@
 
 ## Ending a response
 
-- End every response with what's next, as one of:
+- When you finish work, or something is still open, end with what's next. A plain answer to a question can just end. Use one of:
   - a question, when something is open-ended and needs the user's answer. Ask it with the harness's question tool when one is available; fall back to plain text only when there is none
   - a suggested next step, when more work remains;
   - an offer to ship, when the work is done: commit, push, or open a PR. Offering is not doing; the commit and push rules above still apply.

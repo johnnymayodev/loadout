@@ -6,7 +6,7 @@ metadata:
   usage: "Run /to-spec after discussing a feature. It writes the conversation up as a spec in .agents/scratch/ without asking more questions."
 ---
 
-This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user; just synthesize what you already know.
+This skill takes the current conversation context and codebase understanding and produces a spec. Don't interview the user or stop for confirmation; synthesize what you already know.
 
 Specs live as Markdown files in `.agents/scratch/` at the project root, never on an issue tracker. Before writing one, make sure `.agents/scratch/` is ignored by the project's Git ignore rules; if it is not, add `.agents/scratch/` to the project-root `.gitignore`.
 
@@ -16,7 +16,7 @@ Specs live as Markdown files in `.agents/scratch/` at the project root, never on
 
 2. Sketch out the seams at which you're going to test the feature. Existing seams should be preferred to new ones. Use the highest seam possible. If new seams are needed, propose them at the highest point you can. The fewer seams across the codebase, the better - the ideal number is one.
 
-Check with the user that these seams match their expectations.
+Record the seams you chose under Testing Decisions, and mark any the user hasn't discussed as assumptions.
 
 3. Write the spec using the template below and save it to `.agents/scratch/<feature-slug>/spec.md`, creating the directory if needed. Tell the user the path.
 
@@ -32,7 +32,7 @@ The solution to the problem, from the user's perspective.
 
 ## User Stories
 
-A LONG, numbered list of user stories. Each user story should be in the format of:
+A numbered list of user stories. Each user story should be in the format of:
 
 1. As an <actor>, I want a <feature>, so that <benefit>
 
@@ -40,7 +40,7 @@ A LONG, numbered list of user stories. Each user story should be in the format o
 1. As a mobile bank customer, I want to see balance on my accounts, so that I can make better informed decisions about my spending
 </user-story-example>
 
-This list of user stories should be extremely extensive and cover all aspects of the feature.
+Write one story per distinct behavior, including edge cases and failure states. Don't restate the same behavior in different words.
 
 ## Implementation Decisions
 
@@ -63,7 +63,7 @@ Exception: if a prototype produced a snippet that encodes a decision more precis
 A list of testing decisions that were made. Include:
 
 - A description of what makes a good test (only test external behavior, not implementation details)
-- Which modules will be tested
+- Which modules will be tested, and at which seams
 - Prior art for the tests (i.e. similar types of tests in the codebase)
 
 ## Out of Scope

@@ -7,7 +7,7 @@ metadata:
 
 # Build a Plan
 
-Building a plan is a read-only process. Review what the user wants to build a plan for, then review the code base for relevant files, folders, and systems. Once you have a good understanding of the code base and what the user wants, you should ask as many questions as needed to get a complete understanding of what the user wants. 
+Building a plan is a read-only process. Review what the user wants to build a plan for, then review the code base for relevant files, folders, and systems. Look up facts yourself. Then ask the user only about choices that would change the plan, together in one batch, each with your recommended answer. Decide the rest yourself and list those assumptions in the plan.
 
 ## User-requested plans
 
