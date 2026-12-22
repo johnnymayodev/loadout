@@ -43,7 +43,8 @@ Size the feature first, because size picks the route:
    Use `/grilling` only when there is no repo to write those into.
 2. **Detours**, only when a question can't be settled in conversation:
    - `/prototype`: "does this logic feel right" or "what should this look like".
-   - `/research`: a fact lives outside the repo (third-party API, docs). It runs in the background.
+   - Research (no skill needed): a fact lives outside the repo (third-party API, docs). Prompt a
+     background agent to read primary sources and save cited findings.
    - `/why`: the feature depends on why existing code works the way it does.
 3. **Spec**: `/to-spec` turns the conversation into `.agents/scratch/<feature>/spec.md`. Skip it
    for features that need no hand-off document.
