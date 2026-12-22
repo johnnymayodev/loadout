@@ -2,8 +2,11 @@
 name: grilling
 description: Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.
 metadata:
-  usage: "Say 'grill me' about a plan, decision, or idea to have it stress-tested one question at a time. grill-with-docs and improve-codebase-architecture build on it."
+  usage: "Say 'grill me' about a plan, decision, or idea to have it stress-tested in rounds of questions. Say 'grill me with docs' to also record the terms you settle in GLOSSARY.md."
+  requires: domain-modeling
 ---
+
+If the user or the skill that called this one asks for docs or a glossary (for example "grill me with docs"), also call the Skill tool with "domain-modeling" before the first round, and record terms in `GLOSSARY.md` as they are settled. Otherwise write no docs.
 
 Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
 
