@@ -51,7 +51,10 @@ already loaded it globally.
   `planning`, `shipping`, `verification`, `writing`, and `other` for anything
   that fits none of them. Add a group when several skills share a purpose none
   of these cover.
-  `loadout` offers every group in its Catalog; users choose which skills to
+- `personal` is the exception: it holds the skills the owner of this repository
+  wrote from scratch, whatever their purpose. Skills copied or adapted from
+  someone else go in a purpose group instead.
+- `loadout` offers every group in its Catalog; users choose which skills to
   download and link.
 - Skill names must be unique across all groups, because harness skill
   directories are flat. `loadout` shows a duplicate as unavailable.
@@ -66,7 +69,7 @@ already loaded it globally.
   skill:
 
   ```sh
-  bash skills/shipping/prune-branches/scripts/prune-branches.test.sh
+  bash skills/personal/prune-branches/scripts/prune-branches.test.sh
   ```
 
 - When you copy or adapt a skill from somewhere else, add the source to the
