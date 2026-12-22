@@ -27,7 +27,7 @@ Put every comment in scope into one bucket.
 
 If a comment claims a rule of something outside our code, check that thing's docs or source. If the claim is false or not ours, it is noise. If you cannot check it, keep it and list it under `REVIEW`, quoted word for word.
 
-If a claim is not obvious from nearby code, trace the symbol it names, run `/why` from the **why** skill, or both.
+If a claim is not obvious from nearby code, trace the symbol it names, read the commits and PRs that introduced it, or both.
 
 ## Pass 2: Audit
 

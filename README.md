@@ -70,8 +70,6 @@ Some skills are copies or adaptations from these sources:
 - [pstack](https://github.com/cursor/plugins/tree/main/pstack) by [Lauren Tan - poteto](https://github.com/poteto)
 - [humanizer](https://github.com/blader/humanizer) by [blader](https://github.com/blader)
 - [skills](https://github.com/mattpocock/skills) by [Matt Pocock - mattpocock](https://github.com/mattpocock)
-- [make-interfaces-feel-better](https://github.com/jakubkrehel/make-interfaces-feel-better) by [Jakub Krehel - jakubkrehel](https://github.com/jakubkrehel)
-- [skills](https://github.com/emilkowalski/skills) by [Emil Kowalski - emilkowalski](https://github.com/emilkowalski)
 
 ## License
 
