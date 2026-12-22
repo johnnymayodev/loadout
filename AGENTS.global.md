@@ -2,38 +2,19 @@
 
 ## Global Defaults
 
-- A repo's `AGENTS.override.md` wins over its `AGENTS.md`, which wins over these defaults. Read either one if your harness has not already loaded it.
-- Always respect the standards and conventions that already exist in a codebase; they take precedence over these defaults.
+- Follow a projects's `AGENTS.override.md` over its `AGENTS.md`, which wins over these defaults. 
 - User specific instructions override all of these.
-- When running inside T3 Code, prefer T3's tools over harness-native equivalents when T3 provides them; for browser work use T3's `preview_*` tools, not OpenCode's built-in `browser.*` namespace or Browser skill.
-- Keep real project-local agent files (such as skills) in `.agents/`. For harnesses that use their own folder (for example `.claude/`), place symlinks there pointing into `.agents/`.
 
-## Branch policy
+## Repo Rules
 
-- You may create a branch for your work when appropriate (for example when working from `main` or when a skill or task calls for it). Follow the repository's existing branch naming convention; if none exists or the project is new, use `<type>/<short-slug>` (for example `feat/transfer-speed-limit`).
-- `main` is the only static branch. Never commit or push directly to `main`, or merge into `main` yourself, unless the user explicitly approves; otherwise changes reach `main` through pull requests.
-- Releases come from tagged commits on `main`; never create release branches or release from untagged commits. Pushing a version tag (for example `v1.4.0`) to trigger a release is allowed once its commit is on `main`.
-
-## Commit and push preferences
-
-- You may commit changes on a non-`main` branch when a task or skill calls for it.
-- Never push automatically. A request to commit does not authorize a push; a request to open a pull request includes pushing the branch.
-- Keep commits small and limited to changes relevant to the request. Check the working tree and staged diff, stage specific files, and leave unrelated work untouched.
-- Do not automatically commit when relevant checks fail or cannot run. Report the blocker and ask how to proceed. Never weaken tests or bypass hooks to make checks pass.
-- Follow the repository's existing commit message convention; if none exists or the project is new, use conventional commits (for example `fix(server): parse CLI version in update preflight`). Never add AI models, agents, or providers as `Co-authored-by` or in other attribution trailers (real human co-authors are fine when applicable).
-- Do not force-push or rewrite/rebase published history.
-- When pushing, push only the intended changes to the appropriate remote and branch. Ask first if the destination or scope is unclear, and report where the push went.
-
-### Pull Requests
-
-- Open a PR only when the user asks, following the `pull-requesting` skill.
-- Open a real PR, not a draft.
+- Follow the repo's existing conventions
+- Never push automatically.
 - Never add AI models, agents, or providers as co-authors or mention models used (real human co-authors are fine when applicable).
 
 ## Security and external actions
 
 - Never expose or commit secrets or credentials.
-- Require authorization before deploying, publishing packages, or modifying production systems or data.
+- Require permission before deploying, publishing packages, or modifying production systems or data.
 
 ### Blast Radius
 
@@ -41,50 +22,32 @@
 
 ## Software installation and downloads
 
-- Do not install software, language runtimes, system packages, or global tools, or download installers, binaries, SDKs, packages, or CLI tools (including as a workaround for a missing tool). Fetching documents and data files is fine.
-- Installing dependencies already declared by the project through its documented setup is allowed.
-- Adding a project dependency requires prior user approval. Explain what it provides, why it is needed, and why existing dependencies or built-in APIs are insufficient before asking. Do not reimplement substantial, established functionality (such as schema validation) just to avoid proposing an appropriate dependency.
-- After approval, make only the manifest and lockfile changes needed to add that dependency. This does not authorize unrelated dependency updates or installing optional extras.
-- Do not run remote bootstrap or install scripts, or shell pipelines that download and execute scripts (for example, `curl ... | sh`).
-- Before running project setup scripts that may install software beyond the project's declared dependencies, inspect what they do and ask for approval if their effects are unclear or broader than the documented setup.
+- Do not install software, language runtimes, system packages, or global tools, or download installers, binaries, SDKs, packages, or CLI tools (including as a workaround for a missing tool).
 - Do not change machine-wide configuration, services, shell profiles, `PATH`, permissions, or environment settings to support an installation.
-- If required software is unavailable, use tools already present where practical; otherwise explain what's missing and ask how to proceed.
+
 
 ## Engineering practices
 
-- Ask one concise question when ambiguity could change scope or behavior; otherwise state your assumption and proceed.
-- Treat questions, reviews, and planning requests as read-only with respect to implementation files (use the `build-a-plan` skill when asked to build a plan).
-- Keep changes scoped to the request: no speculative features or unrequested refactors. Mention, rather than delete, unrelated dead code.
+- Treat questions, reviews, and planning requests as read-only with respect to implementation files.
 - Add or update tests for behavioral changes, run the project's documented checks (keep project-specific commands in each project's `AGENTS.md`), and report only verification that actually ran.
 
 ### Documentation
 
 - Before editing, read relevant setup/contribution documentation in addition to `AGENTS.md`.
-- The project-root `docs/` folder is committed project documentation. Always check it to see how project logic works before changing that logic, and update the relevant files in the same change whenever behavior, architecture, or workflows change.
-- `.agents/docs/` holds gitignored reference documentation for tools and packages the project uses. Treat it as read-only, and search it before searching the web for how a dependency works. Keep it out of version control; if it is not already ignored, add a `.gitignore` to `.agents/docs/` with nothing but a '*' in it.
-
-### Multi-Agent
-
-- Do not spawn sub agents or a multi agent panel for work a single agent finishes in one pass.
-- When several agents do work in parallel, state file ownership upfront so they do not collide.
 
 ## Ending a response
 
 - End every response with what's next, as one of:
-  - a question, when something is open-ended and needs the user's answer. Ask it with the harness's question tool when one is available (for example `AskUserQuestion` in Claude Code), so the user gets a real input; fall back to plain text only when there is none;
+  - a question, when something is open-ended and needs the user's answer. Ask it with the harness's question tool when one is available; fall back to plain text only when there is none
   - a suggested next step, when more work remains;
   - an offer to ship, when the work is done: commit, push, or open a PR. Offering is not doing; the commit and push rules above still apply.
 - Only when running in T3 Code with its tools available. These are standing requests, so they count as asked even where the harness says not to preview or visualize unasked:
   - After work that changes something measurable (performance, speed, latency, a classifier's accuracy or other metric), show the before and after as an HTML visualization with `html_preview` and `html_render`. Use real measurements; never invent numbers.
   - After a UI fix or change, show before and after screenshots taken with the `preview_*` tools as proof of what changed.
+  - After a UX fix or change, show a screen recording of the updated UX to prove what changed.
 - Outside T3 Code, report measurable changes as before and after numbers and describe UI changes in text.
 
 ## Preferences 
-
-### Responses
-
-- Lead with the answer or the next action. No preamble, recap, or closing pleasantries.
-- Write multi-step instructions as a numbered list, one action per step.
 
 ### Technology
 
@@ -96,17 +59,3 @@
 - Avoid continuously repainting CSS animations (pulse, shimmer, animated blur, spinners).
 - Dark modes should be true black background with white primary text.
 - The user's color scheme preference should always be enforced by default.
-
-### TypeScript
-
-- Avoid `any` unless there is no reasonable type alternative.
-
-### Bun
-
-- `Bun.serve()` supports WebSockets, HTTPS, and routes. Don't use `express` unless specified.
-- `bun:sqlite` for SQLite. Don't use `better-sqlite3`.
-- `Bun.redis` for Redis. Don't use `ioredis`.
-- `Bun.sql` for Postgres. Don't use `pg` or `postgres.js`.
-- `WebSocket` is built-in. Don't use `ws`.
-- Prefer `Bun.file` over `node:fs`'s readFile/writeFile
-- Bun.$`ls` instead of execa.
