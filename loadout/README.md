@@ -178,9 +178,10 @@ screen that shows the exact plan before anything happens.
 - **Settings** shows the store path, the repository, and which harnesses
   copy. Changing the store path moves the store and repoints every harness
   symlink into it, in one reviewed plan. Changing the repository downloads
-  the new catalog. Editing Copy opens a checklist of every harness: toggle
-  the ones that should get copies, and the review saves the setting and
-  converts the affected destinations in one plan.
+  the new catalog. Editing Copy opens a checklist of the detected harnesses
+  (every supported one with `--all`): toggle the ones that should get copies,
+  and the review saves the setting and converts the affected destinations in
+  one plan. Harnesses that are not listed keep their current setting.
 
 | Screen     | Keys                                                                                   |
 | ---------- | -------------------------------------------------------------------------------------- |
