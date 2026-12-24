@@ -96,7 +96,7 @@ must match `version=` in `loadout/run.sh`. See the release procedure in
 
 Never build or edit `loadout/bin/` by hand. After each release, the release
 skill downloads the verified assets from the published GitHub release and opens
-a PR that replaces the binaries and `checksums.txt`; CI checks that they match.
+a PR that replaces the binaries and `checksums.txt`. CI does not check them.
 
 ## Branches and pull requests
 
