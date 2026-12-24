@@ -24,22 +24,28 @@ type tuiState struct {
 	configPath string
 	opts       Options
 	flags      sourceFlags
+	showAll    bool // --all: offer harnesses that were not detected too
 }
 
 // settingsFlow prepares the Settings tab from the current state.
 func (s *tuiState) settingsFlow() ui.SettingsFlow {
+	offered, detectErr := harness.VisibleSkills(s.ctx, s.showAll)
 	flow := ui.SettingsFlow{
 		Store:      harness.DisplayPath(s.ctx.Store, s.ctx.Home),
 		Repo:       s.cfg.Repo,
-		Harnesses:  copyChoices(s.ctx.Harnesses),
+		Harnesses:  copyChoices(offered),
 		ConfigPath: harness.DisplayPath(s.configPath, s.ctx.Home),
-		Review:     s.settingsReview,
+		Review: func(field ui.SettingsField, value string) (ui.Review, bool, error) {
+			return s.settingsReview(field, value, offered)
+		},
 	}
 	switch kind, err := store.Unusable(s.ctx.Store); {
 	case err != nil:
 		flow.Warning = "error: " + err.Error()
 	case kind != "":
 		flow.Warning = fmt.Sprintf("%s is %s. Choose a different store path.", flow.Store, kind)
+	case detectErr != nil:
+		flow.Warning = "error: " + detectErr.Error()
 	}
 	switch {
 	case s.flags.fromCheckout:
@@ -55,17 +61,19 @@ func (s *tuiState) settingsFlow() ui.SettingsFlow {
 	return flow
 }
 
-func (s *tuiState) settingsReview(field ui.SettingsField, value string) (ui.Review, bool, error) {
+// settingsReview reviews an edited value. offered are the harnesses the Copy
+// picker showed.
+func (s *tuiState) settingsReview(field ui.SettingsField, value string, offered []harness.Harness) (ui.Review, bool, error) {
 	switch field {
 	case ui.SettingStore:
 		return s.storeReview(value)
 	case ui.SettingCopy:
-		return s.copyReview(value)
+		return s.copyReview(value, offered)
 	}
 	return s.repoReview(value)
 }
 
-// copyChoices lists every harness for the Settings Copy picker.
+// copyChoices lists the offered harnesses for the Settings Copy picker.
 func copyChoices(harnesses []harness.Harness) []ui.CopyChoice {
 	choices := make([]ui.CopyChoice, 0, len(harnesses))
 	for _, h := range harnesses {
@@ -108,11 +116,18 @@ func parseCopyValue(value string, harnesses []harness.Harness) (map[string]bool,
 
 // copyReview plans switching harnesses between symlinks and copies: it
 // saves the choice as overrides of each harness's default, then converts the
-// managed entries of the harnesses that changed.
-func (s *tuiState) copyReview(value string) (ui.Review, bool, error) {
+// managed entries of the harnesses that changed. Harnesses that were not
+// offered keep their current mode.
+func (s *tuiState) copyReview(value string, offered []harness.Harness) (ui.Review, bool, error) {
 	chosen, err := parseCopyValue(value, s.ctx.Harnesses)
 	if err != nil {
 		return ui.Review{}, false, err
+	}
+	offeredIDs := harness.IDs(offered)
+	for _, h := range s.ctx.Harnesses {
+		if !slices.Contains(offeredIDs, h.ID) {
+			chosen[h.ID] = h.Copy
+		}
 	}
 	defaults, err := harness.BuildContext(s.opts.LookupEnv, s.opts.Cwd, s.ctx.Store)
 	if err != nil {
@@ -148,10 +163,17 @@ func (s *tuiState) copyReview(value string) (ui.Review, bool, error) {
 	}
 	syncPlan = syncPlan.Only(changed)
 
+	var offeredNext []harness.Harness
+	for _, h := range ctx.Harnesses {
+		if slices.Contains(offeredIDs, h.ID) {
+			offeredNext = append(offeredNext, h)
+		}
+	}
+
 	configPath := harness.DisplayPath(s.configPath, s.ctx.Home)
 	lines := []string{
 		"Settings plan:",
-		"  Copy: " + copyValue(s.ctx.Harnesses) + " → " + copyValue(ctx.Harnesses),
+		"  Copy: " + copyValue(offered) + " → " + copyValue(offeredNext),
 		"  Save the copy setting in " + configPath,
 	}
 	if !syncPlan.Empty() {

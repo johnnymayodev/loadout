@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,14 +91,14 @@ func TestSettingsStoreReview(t *testing.T) {
 	s := settingsState(t, sourceFlags{})
 	old := s.ctx.Store
 
-	if _, ok, err := s.settingsReview(ui.SettingStore, "~/.loadout"); ok || err != nil {
+	if _, ok, err := s.settingsFlow().Review(ui.SettingStore, "~/.loadout"); ok || err != nil {
 		t.Errorf("unchanged path: ok = %v, err = %v", ok, err)
 	}
-	if _, _, err := s.settingsReview(ui.SettingStore, "~/.loadout/inner"); err == nil {
+	if _, _, err := s.settingsFlow().Review(ui.SettingStore, "~/.loadout/inner"); err == nil {
 		t.Error("a path inside the store was accepted")
 	}
 
-	review, ok, err := s.settingsReview(ui.SettingStore, "~/stores/agents")
+	review, ok, err := s.settingsFlow().Review(ui.SettingStore, "~/stores/agents")
 	if err != nil || !ok {
 		t.Fatalf("review: ok = %v, err = %v", ok, err)
 	}
@@ -123,14 +124,14 @@ func TestSettingsStoreReview(t *testing.T) {
 
 func TestSettingsRepoReview(t *testing.T) {
 	s := settingsState(t, sourceFlags{})
-	if _, ok, err := s.settingsReview(ui.SettingRepo, "johnnymayodev/loadout"); ok || err != nil {
+	if _, ok, err := s.settingsFlow().Review(ui.SettingRepo, "johnnymayodev/loadout"); ok || err != nil {
 		t.Errorf("same repo without @main: ok = %v, err = %v", ok, err)
 	}
-	if _, _, err := s.settingsReview(ui.SettingRepo, "not a repo"); err == nil || !strings.Contains(err.Error(), "want owner/name[@ref]") {
+	if _, _, err := s.settingsFlow().Review(ui.SettingRepo, "not a repo"); err == nil || !strings.Contains(err.Error(), "want owner/name[@ref]") {
 		t.Errorf("invalid repo error = %v", err)
 	}
 
-	review, ok, err := s.settingsReview(ui.SettingRepo, " you/agents ")
+	review, ok, err := s.settingsFlow().Review(ui.SettingRepo, " you/agents ")
 	if err != nil || !ok {
 		t.Fatalf("review: ok = %v, err = %v", ok, err)
 	}
@@ -158,5 +159,62 @@ func TestSettingsNoteForCheckout(t *testing.T) {
 	s := settingsState(t, sourceFlags{hasSource: true, source: "/src/agents", fromCheckout: true})
 	if note := s.settingsFlow().Note; note != "This run reads items from the checkout at /src/agents; the saved repo applies to later runs." {
 		t.Errorf("note = %q", note)
+	}
+}
+
+func TestSettingsCopyOffersDetectedHarnesses(t *testing.T) {
+	s := settingsState(t, sourceFlags{})
+	ids := func(flow ui.SettingsFlow) string {
+		var ids []string
+		for _, c := range flow.Harnesses {
+			ids = append(ids, c.ID)
+		}
+		return strings.Join(ids, ",")
+	}
+	if got := ids(s.settingsFlow()); got != "" {
+		t.Errorf("nothing detected: offered %q", got)
+	}
+	if err := os.Mkdir(filepath.Join(s.ctx.Home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	flow := s.settingsFlow()
+	if got := ids(flow); got != "claude" {
+		t.Errorf("offered %q, want claude", got)
+	}
+	s.showAll = true
+	if got, want := ids(s.settingsFlow()), strings.Join(harness.IDs(s.ctx.Harnesses), ","); got != want {
+		t.Errorf("--all offered %q, want %q", got, want)
+	}
+
+	// Harnesses that were not offered keep their mode: codex its override,
+	// and antigravity its default.
+	s.showAll = false
+	s.cfg.Copy = map[string]bool{"codex": true}
+	ctx, err := s.ctx.WithCopy(s.cfg.Copy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ctx = ctx
+	flow = s.settingsFlow()
+	if _, ok, err := flow.Review(ui.SettingCopy, "none"); ok || err != nil {
+		t.Fatalf("unchanged: ok = %v, err = %v", ok, err)
+	}
+	review, ok, err := flow.Review(ui.SettingCopy, "claude")
+	if !ok || err != nil {
+		t.Fatalf("review: ok = %v, err = %v", ok, err)
+	}
+	if !strings.Contains(review.Text, "  Copy: none → claude\n") {
+		t.Errorf("review:\n%s", review.Text)
+	}
+	var stdout, stderr bytes.Buffer
+	if err := review.Apply(&stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := config.Load(s.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]bool{"claude": true, "codex": true}; !maps.Equal(saved.Copy, want) {
+		t.Errorf("saved copy = %v, want %v", saved.Copy, want)
 	}
 }

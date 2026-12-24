@@ -328,6 +328,7 @@ func launchFlowTUI(ctx harness.Context, p ui.Prompter, showAll bool, opts Option
 		configPath: config.Path(harness.ConfigHome(opts.LookupEnv, ctx.Home)),
 		opts:       opts,
 		flags:      flags,
+		showAll:    showAll,
 	}
 	catalogFlow := ui.CatalogFlow{
 		Store: harness.DisplayPath(ctx.Store, ctx.Home),
