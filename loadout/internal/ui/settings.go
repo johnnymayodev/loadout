@@ -27,7 +27,8 @@ type SettingsFlow struct {
 	Repo       string // the saved repository
 	ConfigPath string // where the settings are saved, for display
 
-	// Harnesses are the choices of the Copy picker, in display order.
+	// Harnesses are the choices of the Copy picker, in display order: the
+	// detected harnesses, or all of them with --all.
 	Harnesses []CopyChoice
 
 	// Warning explains why the store should move, or is "".
@@ -213,8 +214,12 @@ func (m *tabsModel) stopPicking() {
 	m.inputErr = ""
 }
 
-// pickerLines renders the Copy picker: one checkbox per harness.
+// pickerLines renders the Copy picker: one checkbox per harness, or a hint
+// when there are none.
 func (m *tabsModel) pickerLines(t theme, inner int) []string {
+	if len(m.settings.Harnesses) == 0 {
+		return []string{t.faint.Width(inner).Render(noHarnessHint)}
+	}
 	lines := make([]string, 0, len(m.settings.Harnesses))
 	for i, c := range m.settings.Harnesses {
 		box := "[ ]"

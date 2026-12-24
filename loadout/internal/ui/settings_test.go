@@ -274,3 +274,15 @@ func TestSettingsCopyPickerError(t *testing.T) {
 		t.Error("error still shown after toggling")
 	}
 }
+
+func TestSettingsCopyPickerNoHarnesses(t *testing.T) {
+	m := newSettingsTabs(t, &settingsRecorder{}, new([]string))
+	press(m, keyRune('j'), keyRune('j'), keyEnter(), keyRune('j'), keySpace())
+	if view := viewText(m); !m.picking || !strings.Contains(view, "No supported harnesses were detected.") {
+		t.Fatalf("picking = %v:\n%s", m.picking, view)
+	}
+	press(m, keyEsc())
+	if m.picking {
+		t.Error("esc did not close the picker")
+	}
+}
