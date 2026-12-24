@@ -71,6 +71,7 @@ Some skills are copies or adaptations from these sources:
 - [humanizer](https://github.com/blader/humanizer) by [blader](https://github.com/blader)
 - [skills](https://github.com/mattpocock/skills) by [Matt Pocock - mattpocock](https://github.com/mattpocock)
 - [frontend-design](https://github.com/anthropics/skills/tree/main/skills/frontend-design) by [Anthropic](https://github.com/anthropics)
+- [taste-skill](https://github.com/Leonxlnx/taste-skill) by [Leonxlnx](https://github.com/Leonxlnx)
 
 ## License
 
