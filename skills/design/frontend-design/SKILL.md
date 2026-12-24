@@ -1,7 +1,6 @@
 ---
 name: frontend-design
-description: Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.
-disable-model-invocation: true
+description: Guidance for distinctive, intentional visual design that doesn't read as templated defaults. Use when building new UI (a page, component, landing page, or app screen) or when restyling or redesigning an existing one, including choices about aesthetic direction, typography, color, or layout. Not for small fixes to existing UI or for non-visual frontend work.
 metadata:
   usage: "Run /frontend-design when you build or restyle UI. Name an aesthetic direction or let it propose one; it guides typography, color, and layout."
 ---

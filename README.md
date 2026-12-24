@@ -70,6 +70,7 @@ Some skills are copies or adaptations from these sources:
 - [pstack](https://github.com/cursor/plugins/tree/main/pstack) by [Lauren Tan - poteto](https://github.com/poteto)
 - [humanizer](https://github.com/blader/humanizer) by [blader](https://github.com/blader)
 - [skills](https://github.com/mattpocock/skills) by [Matt Pocock - mattpocock](https://github.com/mattpocock)
+- [frontend-design](https://github.com/anthropics/skills/tree/main/skills/frontend-design) by [Anthropic](https://github.com/anthropics)
 
 ## License
 
