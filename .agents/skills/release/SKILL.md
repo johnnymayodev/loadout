@@ -148,7 +148,8 @@ Open a real PR (not a draft) to `main` titled
 `vX.Y.Z` release binaries and `bin/checksums.txt` so checkouts run `loadout`
 with no Go install and no network.
 
-Wait for every CI check to pass (including `committed-binaries`). Use the
+CI does not check `loadout/bin/`, so the `verify` calls above must have passed.
+Wait for every CI check to pass. Use the
 harness's PR-watching tool if it has one; otherwise run
 `gh pr checks <n> --watch`. Then merge the PR the same way as in step 3.
 Never build or edit `loadout/bin/` by hand — only copy verified assets from the

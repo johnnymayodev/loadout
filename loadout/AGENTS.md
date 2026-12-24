@@ -237,7 +237,7 @@ dependency.
 
 ## Testing
 
-Run the same checks as CI from `loadout/`:
+Run these checks from `loadout/` before opening a PR:
 
 ```sh
 gofmt -l .          # must print nothing
@@ -246,9 +246,9 @@ go test ./...
 go build ./...
 ```
 
-CI runs those steps on `ubuntu-24.04` and `macos-15`. A separate job
-cross-builds all four release targets, checks each binary's architecture with
-`file`, and verifies the generated checksum files.
+CI only runs `go vet ./...` and `go build ./...`, in one Linux job. It does not
+run tests or check formatting, so run those locally. The release workflow runs
+the full set above on Linux before it builds a release.
 
 Test layers:
 
@@ -340,10 +340,10 @@ Release procedure:
    `checksums-<target>.txt` files from the `vX.Y.Z` GitHub release, verify
    their SHA-256 checksums, replace `bin/` with them and one combined
    `bin/checksums.txt`, and open `chore(loadout): commit vX.Y.Z binaries` from
-   `chore/loadout-vX.Y.Z-binaries`. Wait for CI (including
-   `committed-binaries`) to pass, then merge it into `main`.
+   `chore/loadout-vX.Y.Z-binaries`. Wait for CI to
+   pass, then merge it into `main`.
 
-The `validate` job runs the CI checks and enforces that the pushed tag is a
+The `validate` job runs the checks under "Testing" and enforces that the pushed tag is a
 semantic version matching `v` + `run.sh`'s `version=`, strictly newer than the
 latest release, and on `main`; any mismatch fails before building. The `build`
 job cross-compiles all four targets on one Linux runner, stages `run.sh` from
@@ -358,6 +358,6 @@ The bootstrap does not work for a new version until that version's release
 assets exist, so do not bump `run.sh` on `main` and leave the tag unpublished.
 Never build or edit files in `bin/` by hand; only copy verified assets from the
 published GitHub release in the binaries PR.
-CI's `committed-binaries` job checks that `bin/` holds exactly the four
-binaries, executable, matching `bin/checksums.txt` (it passes while `bin/`
-does not exist). `.gitattributes` marks them binary and generated.
+CI does not check `bin/`, so the checksum verification in step 7 is the only
+check before merge; `run.sh` verifies the binary again when it runs.
+`.gitattributes` marks them binary and generated.
