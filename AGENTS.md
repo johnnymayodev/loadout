@@ -23,7 +23,7 @@ loadout/bin/                     release binaries and checksums.txt, copied from
 .github/                         CI and release workflows for loadout
 .agents/skills/release/          project-only skill that runs a loadout release
 .claude/skills/release           symlink to it, for Claude Code
-.gitattributes                   marks the committed binaries as binary and generated
+.gitattributes                   keeps LF line endings on Windows; marks the committed binaries
 ```
 
 ## The global instructions file is content
