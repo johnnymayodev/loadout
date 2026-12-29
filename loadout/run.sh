@@ -24,7 +24,7 @@ set -eu
 # On Windows this runs in Git Bash or MSYS2; run.ps1 does the same in PowerShell.
 
 repository=johnnymayodev/loadout
-version=0.11.2
+version=0.12.0
 
 os=$(uname -s)
 machine=$(uname -m)
