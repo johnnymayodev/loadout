@@ -91,7 +91,7 @@ go build ./...
 ```
 
 Releases are tag-driven from `main`. A `vX.Y.Z` tag releases `loadout` and
-must match `version=` in `loadout/run.sh`. See the release procedure in
+must match the version in `loadout/run.sh` and `loadout/run.ps1`. See the release procedure in
 `loadout/AGENTS.md`.
 
 Never build or edit `loadout/bin/` by hand. After each release, the release

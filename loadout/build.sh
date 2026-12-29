@@ -3,8 +3,9 @@ set -eu
 
 # Cross-compiles the loadout binary.
 #
-# target is one of the four release targets (default: this machine's platform).
-# outfile defaults to dist/loadout-<target> in the repository.
+# target is one of the five release targets (default: this machine's platform).
+# outfile defaults to dist/loadout-<target> in the repository, with .exe for
+# Windows.
 #
 # CGO_ENABLED=0 produces fully static Linux binaries, so they do not depend on
 # a glibc baseline and also run on musl-based distributions; the tool does no
@@ -14,9 +15,9 @@ usage() {
   cat <<'EOF'
 Usage: sh build.sh [target] [outfile]
 
-target is one of the four release targets (default: this machine's platform):
-darwin-x64, darwin-arm64, linux-x64, linux-arm64. outfile defaults to
-dist/loadout-<target> in the repository.
+target is one of the five release targets (default: this machine's platform):
+darwin-x64, darwin-arm64, linux-x64, linux-arm64, windows-x64. outfile
+defaults to dist/loadout-<target> in the repository, with .exe for Windows.
 EOF
 }
 
@@ -43,10 +44,10 @@ host_target="$(go env GOHOSTOS)-$host_arch"
 target=${1:-"$host_target"}
 
 case "$target" in
-  darwin-x64 | darwin-arm64 | linux-x64 | linux-arm64) ;;
+  darwin-x64 | darwin-arm64 | linux-x64 | linux-arm64 | windows-x64) ;;
   *)
     printf 'error: unsupported target: %s\n' "$target" >&2
-    printf 'supported: darwin-x64, darwin-arm64, linux-x64, linux-arm64\n' >&2
+    printf 'supported: darwin-x64, darwin-arm64, linux-x64, linux-arm64, windows-x64\n' >&2
     exit 2
     ;;
 esac
@@ -56,9 +57,13 @@ case "${target#*-}" in
   x64) goarch=amd64 ;;
   *) goarch=${target#*-} ;;
 esac
-outfile=${2:-"$script_dir/dist/loadout-$target"}
+exe=""
+if [ "$os" = windows ]; then
+  exe=.exe
+fi
+outfile=${2:-"$script_dir/dist/loadout-$target$exe"}
 case "$outfile" in
-  /*) ;;
+  /* | [A-Za-z]:[/\\]*) ;;
   *) outfile="$PWD/$outfile" ;;
 esac
 

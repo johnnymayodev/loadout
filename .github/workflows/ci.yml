@@ -31,3 +31,18 @@ jobs:
       # `go build` skips test files; `go vet` type-checks those too.
       - run: go vet ./...
       - run: go build ./...
+
+  # The release workflow tests on Linux only, so this job is what keeps Windows
+  # working. The runner can create symlinks, which most Windows machines cannot.
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: loadout/go.mod
+          cache-dependency-path: loadout/go.sum
+          cache: true
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test ./...

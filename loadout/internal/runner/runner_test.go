@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Package runner_test drives the run.sh bootstrap end to end.
 //
 // Every fixture installs shell stubs for curl, uname, and the downloaded
@@ -449,8 +451,15 @@ func hostTarget() string {
 	return runtime.GOOS + "-" + arch
 }
 
+func assetName(target string) string {
+	if strings.HasPrefix(target, "windows-") {
+		return "loadout-" + target + ".exe"
+	}
+	return "loadout-" + target
+}
+
 func releaseURL(target string) string {
-	return fmt.Sprintf("https://github.com/%s/releases/download/v%s/loadout-%s", repository, version, target)
+	return fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s", repository, version, assetName(target))
 }
 
 func checksumURL(target string) string {
@@ -470,6 +479,16 @@ func curlOption(args []string, flag, value string) bool {
 	return false
 }
 
+func TestPowerShellRunnerPinsTheSameVersion(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join(repoRoot, "run.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "$version = '" + version + "'"; !strings.Contains(string(script), want) {
+		t.Errorf("run.ps1 does not contain %q", want)
+	}
+}
+
 func TestPlatformDetection(t *testing.T) {
 	requireHashTool(t)
 	cases := []struct {
@@ -485,12 +504,15 @@ func TestPlatformDetection(t *testing.T) {
 		{"Linux", "amd64", "linux-x64"},
 		{"Linux", "aarch64", "linux-arm64"},
 		{"Linux", "arm64", "linux-arm64"},
+		{"MINGW64_NT-10.0-26100", "x86_64", "windows-x64"},
+		{"MSYS_NT-10.0-26100", "x86_64", "windows-x64"},
+		{"MINGW64_NT-10.0-26100-ARM64", "aarch64", "windows-x64"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.osName+" "+tc.machine, func(t *testing.T) {
 			f := newFixture(t)
 			f.fakeUname(tc.osName, tc.machine)
-			f.withChecksum("loadout-" + tc.target)
+			f.withChecksum(assetName(tc.target))
 
 			got := f.run(nil, nil, "")
 

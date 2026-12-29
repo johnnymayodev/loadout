@@ -24,6 +24,12 @@ Run `loadout`. No install and no Go:
 curl -fsSL https://raw.githubusercontent.com/johnnymayodev/loadout/main/loadout/run.sh | bash
 ```
 
+On Windows, run it in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/johnnymayodev/loadout/main/loadout/run.ps1 | iex
+```
+
 It opens on the **Catalog** tab, which lists `AGENTS.global.md` and every
 skill in this repository. Turn items on to download them into your store
 (`~/.loadout`), then turn them on per harness in the **Harnesses** tab.
@@ -43,6 +49,9 @@ cd loadout
 ```sh
 ./loadout/run.sh
 ```
+
+In PowerShell, that last step is
+`powershell -ExecutionPolicy Bypass -File loadout\run.ps1`.
 
 From a clone, `run.sh` runs the committed binary for your machine with no
 network, and the Catalog reads items from the clone. After a `git pull`,
