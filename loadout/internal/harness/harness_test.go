@@ -3,8 +3,11 @@ package harness
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 )
 
 func lookupFrom(env map[string]string) LookupEnv {
@@ -37,7 +40,7 @@ func TestBuildContextRequiresHome(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := BuildContext(lookupFrom(tc.env), "/work", "")
+			_, err := BuildContext(lookupFrom(tc.env), testenv.Path("/work"), "")
 			if err == nil || err.Error() != tc.wantErr {
 				t.Fatalf("BuildContext error = %v, want %q", err, tc.wantErr)
 			}
@@ -46,32 +49,32 @@ func TestBuildContextRequiresHome(t *testing.T) {
 }
 
 func TestBuildContextDefaultPaths(t *testing.T) {
-	ctx, err := BuildContext(lookupFrom(map[string]string{"HOME": "/home/user"}), "/work", "")
+	ctx, err := BuildContext(lookupFrom(map[string]string{"HOME": testenv.Path("/home/user")}), testenv.Path("/work"), "")
 	if err != nil {
 		t.Fatalf("BuildContext: %v", err)
 	}
 
-	if ctx.Home != "/home/user" {
+	if ctx.Home != testenv.Path("/home/user") {
 		t.Errorf("Home = %q", ctx.Home)
 	}
-	if ctx.SourceFile != "/home/user/.loadout/AGENTS.global.md" {
+	if ctx.SourceFile != testenv.Path("/home/user/.loadout/AGENTS.global.md") {
 		t.Errorf("SourceFile = %q", ctx.SourceFile)
 	}
-	if ctx.CodexHome != "/home/user/.codex" {
+	if ctx.CodexHome != testenv.Path("/home/user/.codex") {
 		t.Errorf("CodexHome = %q", ctx.CodexHome)
 	}
 
 	wantTargets := map[string]string{
-		"opencode":    "/home/user/.config/opencode/AGENTS.md",
-		"codex":       "/home/user/.codex/AGENTS.md",
-		"pi":          "/home/user/.pi/agent/AGENTS.md",
-		"omp":         "/home/user/.omp/agent/AGENTS.md",
-		"hermes":      "/home/user/.hermes/AGENTS.md",
-		"claude":      "/home/user/.claude/CLAUDE.md",
+		"opencode":    testenv.Path("/home/user/.config/opencode/AGENTS.md"),
+		"codex":       testenv.Path("/home/user/.codex/AGENTS.md"),
+		"pi":          testenv.Path("/home/user/.pi/agent/AGENTS.md"),
+		"omp":         testenv.Path("/home/user/.omp/agent/AGENTS.md"),
+		"hermes":      testenv.Path("/home/user/.hermes/AGENTS.md"),
+		"claude":      testenv.Path("/home/user/.claude/CLAUDE.md"),
 		"cursor":      "",
-		"muse":        "/home/user/.config/muse/AGENTS.md",
-		"grok":        "/home/user/.grok/AGENTS.md",
-		"antigravity": "/home/user/.gemini/AGENTS.md",
+		"muse":        testenv.Path("/home/user/.config/muse/AGENTS.md"),
+		"grok":        testenv.Path("/home/user/.grok/AGENTS.md"),
+		"antigravity": testenv.Path("/home/user/.gemini/AGENTS.md"),
 	}
 	wantOrder := []string{"claude", "codex", "cursor", "opencode", "pi", "omp", "grok", "hermes", "muse", "antigravity"}
 	if len(ctx.Harnesses) != len(wantOrder) {
@@ -91,65 +94,65 @@ func TestBuildContextDefaultPaths(t *testing.T) {
 	if got, want := strings.Join(omp.Executables, ","), "omp,oh-my-pi"; got != want {
 		t.Errorf("omp executables = %q, want %q", got, want)
 	}
-	if got, want := strings.Join(omp.InstallDirs, ","), "/home/user/.omp/agent,/home/user/.omp"; got != want {
+	if got, want := strings.Join(omp.InstallDirs, ","), testenv.Path("/home/user/.omp/agent")+","+testenv.Path("/home/user/.omp"); got != want {
 		t.Errorf("omp install dirs = %q, want %q", got, want)
 	}
 	opencode := harnessByID(t, ctx, "opencode")
-	if got, want := strings.Join(opencode.InstallDirs, ","), "/home/user/.config/opencode"; got != want {
+	if got, want := strings.Join(opencode.InstallDirs, ","), testenv.Path("/home/user/.config/opencode"); got != want {
 		t.Errorf("opencode install dirs = %q, want %q", got, want)
 	}
 }
 
 func TestBuildContextRelativeEnvResolved(t *testing.T) {
 	env := map[string]string{
-		"HOME":                "/home/user",
+		"HOME":                testenv.Path("/home/user"),
 		"CODEX_HOME":          "rel-codex",
 		"HERMES_HOME":         "rel-hermes",
 		"PI_CODING_AGENT_DIR": "rel-agent",
 		"PI_CONFIG_DIR":       "rel-config",
 	}
-	ctx, err := BuildContext(lookupFrom(env), "/work/dir", "")
+	ctx, err := BuildContext(lookupFrom(env), testenv.Path("/work/dir"), "")
 	if err != nil {
 		t.Fatalf("BuildContext: %v", err)
 	}
 
-	if ctx.CodexHome != "/work/dir/rel-codex" {
+	if ctx.CodexHome != testenv.Path("/work/dir/rel-codex") {
 		t.Errorf("CodexHome = %q", ctx.CodexHome)
 	}
-	if got := harnessByID(t, ctx, "codex").Target; got != "/work/dir/rel-codex/AGENTS.md" {
+	if got := harnessByID(t, ctx, "codex").Target; got != testenv.Path("/work/dir/rel-codex/AGENTS.md") {
 		t.Errorf("codex target = %q", got)
 	}
-	if got := harnessByID(t, ctx, "hermes").Target; got != "/work/dir/rel-hermes/AGENTS.md" {
+	if got := harnessByID(t, ctx, "hermes").Target; got != testenv.Path("/work/dir/rel-hermes/AGENTS.md") {
 		t.Errorf("hermes target = %q", got)
 	}
 	// PI_CODING_AGENT_DIR resolves against the CWD; PI_CONFIG_DIR against HOME.
-	if got := harnessByID(t, ctx, "omp").Target; got != "/work/dir/rel-agent/AGENTS.md" {
+	if got := harnessByID(t, ctx, "omp").Target; got != testenv.Path("/work/dir/rel-agent/AGENTS.md") {
 		t.Errorf("omp target = %q", got)
 	}
-	if got, want := strings.Join(harnessByID(t, ctx, "omp").InstallDirs, ","), "/work/dir/rel-agent,/home/user/rel-config"; got != want {
+	if got, want := strings.Join(harnessByID(t, ctx, "omp").InstallDirs, ","), testenv.Path("/work/dir/rel-agent")+","+testenv.Path("/home/user/rel-config"); got != want {
 		t.Errorf("omp install dirs = %q, want %q", got, want)
 	}
 }
 
 func TestBuildContextAbsoluteEnvKept(t *testing.T) {
 	env := map[string]string{
-		"HOME":                "/home/user",
-		"CODEX_HOME":          "/abs/codex/",
-		"HERMES_HOME":         "/abs/hermes",
-		"PI_CONFIG_DIR":       "/abs/config",
-		"PI_CODING_AGENT_DIR": "/abs/agent",
+		"HOME":                testenv.Path("/home/user"),
+		"CODEX_HOME":          testenv.Path("/abs/codex/"),
+		"HERMES_HOME":         testenv.Path("/abs/hermes"),
+		"PI_CONFIG_DIR":       testenv.Path("/abs/config"),
+		"PI_CODING_AGENT_DIR": testenv.Path("/abs/agent"),
 	}
-	ctx, err := BuildContext(lookupFrom(env), "/work", "")
+	ctx, err := BuildContext(lookupFrom(env), testenv.Path("/work"), "")
 	if err != nil {
 		t.Fatalf("BuildContext: %v", err)
 	}
-	if ctx.CodexHome != "/abs/codex" {
+	if ctx.CodexHome != testenv.Path("/abs/codex") {
 		t.Errorf("CodexHome = %q", ctx.CodexHome)
 	}
-	if got := harnessByID(t, ctx, "omp").Target; got != "/abs/agent/AGENTS.md" {
+	if got := harnessByID(t, ctx, "omp").Target; got != testenv.Path("/abs/agent/AGENTS.md") {
 		t.Errorf("omp target = %q", got)
 	}
-	if got := harnessByID(t, ctx, "hermes").Target; got != "/abs/hermes/AGENTS.md" {
+	if got := harnessByID(t, ctx, "hermes").Target; got != testenv.Path("/abs/hermes/AGENTS.md") {
 		t.Errorf("hermes target = %q", got)
 	}
 }
@@ -163,46 +166,46 @@ func TestBuildContextOmpProfile(t *testing.T) {
 		{
 			name:      "PI_PROFILE selects a profile",
 			env:       map[string]string{"PI_PROFILE": "work"},
-			wantAgent: "/home/user/.omp/profiles/work/agent",
+			wantAgent: testenv.Path("/home/user/.omp/profiles/work/agent"),
 		},
 		{
 			name:      "OMP_PROFILE wins over PI_PROFILE",
 			env:       map[string]string{"OMP_PROFILE": "omp-prof", "PI_PROFILE": "pi-prof"},
-			wantAgent: "/home/user/.omp/profiles/omp-prof/agent",
+			wantAgent: testenv.Path("/home/user/.omp/profiles/omp-prof/agent"),
 		},
 		{
 			name:      "present but empty OMP_PROFILE beats PI_PROFILE",
 			env:       map[string]string{"OMP_PROFILE": "", "PI_PROFILE": "pi-prof", "PI_CODING_AGENT_DIR": "pa"},
-			wantAgent: "/work/pa",
+			wantAgent: testenv.Path("/work/pa"),
 		},
 		{
 			name:      "empty OMP_PROFILE without other settings falls back to the default agent dir",
 			env:       map[string]string{"OMP_PROFILE": "", "PI_PROFILE": "pi-prof"},
-			wantAgent: "/home/user/.omp/agent",
+			wantAgent: testenv.Path("/home/user/.omp/agent"),
 		},
 		{
 			name:      "profile wins over PI_CODING_AGENT_DIR",
 			env:       map[string]string{"OMP_PROFILE": "prof", "PI_CODING_AGENT_DIR": "pa"},
-			wantAgent: "/home/user/.omp/profiles/prof/agent",
+			wantAgent: testenv.Path("/home/user/.omp/profiles/prof/agent"),
 		},
 		{
 			name:      "empty PI_CODING_AGENT_DIR falls back to the default agent dir",
 			env:       map[string]string{"PI_CODING_AGENT_DIR": ""},
-			wantAgent: "/home/user/.omp/agent",
+			wantAgent: testenv.Path("/home/user/.omp/agent"),
 		},
 		{
 			name:      "profile directories follow a custom PI_CONFIG_DIR",
 			env:       map[string]string{"PI_CONFIG_DIR": "cfg", "PI_PROFILE": "work"},
-			wantAgent: "/home/user/cfg/profiles/work/agent",
+			wantAgent: testenv.Path("/home/user/cfg/profiles/work/agent"),
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			env := map[string]string{"HOME": "/home/user"}
+			env := map[string]string{"HOME": testenv.Path("/home/user")}
 			for key, value := range tc.env {
 				env[key] = value
 			}
-			ctx, err := BuildContext(lookupFrom(env), "/work", "")
+			ctx, err := BuildContext(lookupFrom(env), testenv.Path("/work"), "")
 			if err != nil {
 				t.Fatalf("BuildContext: %v", err)
 			}
@@ -214,17 +217,17 @@ func TestBuildContextOmpProfile(t *testing.T) {
 }
 
 func TestDisplayPath(t *testing.T) {
-	home := "/Users/johnny"
+	home := testenv.Path("/Users/johnny")
 	cases := []struct {
 		path string
 		want string
 	}{
-		{path: "/Users/johnny", want: "~"},
-		{path: "/Users/johnny/", want: "~"},
-		{path: "/Users/johnny/.config/opencode/AGENTS.md", want: "~/.config/opencode/AGENTS.md"},
-		{path: "/Users/johnny2", want: "/Users/johnny2"},
-		{path: "/Users", want: "/Users"},
-		{path: "/etc/hosts", want: "/etc/hosts"},
+		{path: testenv.Path("/Users/johnny"), want: "~"},
+		{path: testenv.Path("/Users/johnny/"), want: "~"},
+		{path: testenv.Path("/Users/johnny/.config/opencode/AGENTS.md"), want: "~/.config/opencode/AGENTS.md"},
+		{path: testenv.Path("/Users/johnny2"), want: testenv.Path("/Users/johnny2")},
+		{path: testenv.Path("/Users"), want: testenv.Path("/Users")},
+		{path: testenv.Path("/etc/hosts"), want: testenv.Path("/etc/hosts")},
 	}
 	for _, tc := range cases {
 		if got := DisplayPath(tc.path, home); got != tc.want {
@@ -249,9 +252,7 @@ func TestTargetState(t *testing.T) {
 	}
 	symlink := func(target, name string) string {
 		path := filepath.Join(dir, name)
-		if err := os.Symlink(target, path); err != nil {
-			t.Fatal(err)
-		}
+		testenv.Symlink(t, target, path)
 		return path
 	}
 	symlinkIn := func(target, name string) string {
@@ -259,9 +260,7 @@ func TestTargetState(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(target, path); err != nil {
-			t.Fatal(err)
-		}
+		testenv.Symlink(t, target, path)
 		return path
 	}
 
@@ -277,7 +276,7 @@ func TestTargetState(t *testing.T) {
 	}{
 		{name: "absent", target: filepath.Join(dir, "missing"), want: Absent},
 		{name: "managed", target: symlink(source, "managed"), want: Managed},
-		{name: "unrelated symlink", target: symlink("/elsewhere/file", "unrelated"), want: Symlink},
+		{name: "unrelated symlink", target: symlink(testenv.Path("/elsewhere/file"), "unrelated"), want: Symlink},
 		{name: "relative symlink", target: symlink("other", "relative"), want: Symlink},
 		{name: "relative managed symlink", target: symlink("source.md", "relative-managed"), want: Managed},
 		{name: "relative managed symlink from a subdirectory", target: symlinkIn("../source.md", "nested/relative-managed"), want: Managed},
@@ -366,9 +365,7 @@ func TestSourceFileExists(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(real, link); err != nil {
-			t.Fatal(err)
-		}
+		testenv.Symlink(t, real, link)
 		ctx := Context{SourceFile: link}
 		exists, err := SourceFileExists(ctx)
 		if err != nil || !exists {
@@ -381,9 +378,7 @@ func TestSourceFileExists(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(filepath.Join(dir, "gone.md"), link); err != nil {
-			t.Fatal(err)
-		}
+		testenv.Symlink(t, filepath.Join(dir, "gone.md"), link)
 		ctx := Context{SourceFile: link}
 		_, err := SourceFileExists(ctx)
 		want := "canonical instructions path is a broken symlink: " + link + "; no changes made"
@@ -401,9 +396,7 @@ func TestSourceFileExists(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(sub, link); err != nil {
-			t.Fatal(err)
-		}
+		testenv.Symlink(t, sub, link)
 		ctx := Context{SourceFile: link}
 		_, err := SourceFileExists(ctx)
 		want := "canonical instructions path is not a regular file: " + link + "; no changes made"
@@ -458,13 +451,15 @@ func TestHasExecutable(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	writeExec(filepath.Join(dir, "tool"), 0o755)
-	writeExec(filepath.Join(dir, "noexec"), 0o644)
-	writeExec(filepath.Join(dir, "bin", "nested"), 0o755)
-	if err := os.Mkdir(filepath.Join(dir, "adir"), 0o755); err != nil {
-		t.Fatal(err)
+	// The extension makes a file executable on Windows, and the mode elsewhere.
+	ext := ""
+	if runtime.GOOS == "windows" {
+		ext = ".cmd"
 	}
-	if err := os.Symlink(filepath.Join(dir, "tool"), filepath.Join(dir, "alias")); err != nil {
+	writeExec(filepath.Join(dir, "tool"+ext), 0o755)
+	writeExec(filepath.Join(dir, "noexec"), 0o644)
+	writeExec(filepath.Join(dir, "bin", "nested"+ext), 0o755)
+	if err := os.Mkdir(filepath.Join(dir, "adir"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -475,14 +470,13 @@ func TestHasExecutable(t *testing.T) {
 		want       bool
 	}{
 		{name: "executable found", executable: "tool", searchPath: dir, want: true},
-		{name: "symlink to executable", executable: "alias", searchPath: dir, want: true},
 		{name: "not executable", executable: "noexec", searchPath: dir, want: false},
 		{name: "directory is not executable file", executable: "adir", searchPath: dir, want: false},
 		{name: "missing", executable: "missing", searchPath: dir, want: false},
-		{name: "later entry matches", executable: "tool", searchPath: "/nonexistent:" + dir, want: true},
+		{name: "later entry matches", executable: "tool", searchPath: "/nonexistent" + string(filepath.ListSeparator) + dir, want: true},
 		{name: "not on path", executable: "tool", searchPath: "/nonexistent", want: false},
 		{name: "empty PATH searches cwd", executable: "tool", searchPath: "", want: true},
-		{name: "empty entry searches cwd", executable: "tool", searchPath: ":", want: true},
+		{name: "empty entry searches cwd", executable: "tool", searchPath: string(filepath.ListSeparator), want: true},
 		{name: "relative entry resolves against cwd", executable: "nested", searchPath: "bin", want: true},
 	}
 	for _, tc := range cases {
@@ -491,6 +485,20 @@ func TestHasExecutable(t *testing.T) {
 				t.Errorf("HasExecutable(%q, %q) = %v, want %v", tc.executable, tc.searchPath, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestHasExecutableFollowsSymlinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows finds executables by extension")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "tool"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testenv.Symlink(t, filepath.Join(dir, "tool"), filepath.Join(dir, "alias"))
+	if !HasExecutable("alias", dir, dir) {
+		t.Error("HasExecutable did not follow the symlink")
 	}
 }
 
@@ -519,9 +527,7 @@ func TestIsInstalled(t *testing.T) {
 
 	t.Run("managed target", func(t *testing.T) {
 		target := filepath.Join(t.TempDir(), "AGENTS.md")
-		if err := os.Symlink(source, target); err != nil {
-			t.Fatal(err)
-		}
+		testenv.Symlink(t, source, target)
 		h := Harness{ID: "managed", Target: target}
 		installed, err := IsInstalled(h, ctx)
 		if err != nil || !installed {
@@ -531,7 +537,11 @@ func TestIsInstalled(t *testing.T) {
 
 	t.Run("executable on PATH", func(t *testing.T) {
 		bin := t.TempDir()
-		if err := os.WriteFile(filepath.Join(bin, "tool"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		name := "tool"
+		if runtime.GOOS == "windows" {
+			name = "tool.exe"
+		}
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		pathCtx, err := BuildContext(lookupFrom(map[string]string{"HOME": home, "PATH": bin}), cwd, "")
@@ -588,7 +598,7 @@ func TestVisible(t *testing.T) {
 }
 
 func TestCursorIsSkillsOnly(t *testing.T) {
-	ctx, err := BuildContext(lookupFrom(map[string]string{"HOME": "/home/user"}), "/work", "")
+	ctx, err := BuildContext(lookupFrom(map[string]string{"HOME": testenv.Path("/home/user")}), testenv.Path("/work"), "")
 	if err != nil {
 		t.Fatalf("BuildContext: %v", err)
 	}
@@ -596,34 +606,34 @@ func TestCursorIsSkillsOnly(t *testing.T) {
 	if cursor.HasInstructions() {
 		t.Errorf("cursor target = %q, want no global instructions target", cursor.Target)
 	}
-	if got, want := cursor.SkillsDir, "/home/user/.cursor/skills"; got != want {
+	if got, want := cursor.SkillsDir, testenv.Path("/home/user/.cursor/skills"); got != want {
 		t.Errorf("cursor SkillsDir = %q, want %q", got, want)
 	}
 }
 
 func TestBuildContextStore(t *testing.T) {
-	env := lookupFrom(map[string]string{"HOME": "/home/user"})
+	env := lookupFrom(map[string]string{"HOME": testenv.Path("/home/user")})
 
-	ctx, err := BuildContext(env, "/work", "")
+	ctx, err := BuildContext(env, testenv.Path("/work"), "")
 	if err != nil {
 		t.Fatalf("BuildContext: %v", err)
 	}
-	if ctx.Store != "/home/user/.loadout" {
+	if ctx.Store != testenv.Path("/home/user/.loadout") {
 		t.Errorf("default Store = %q", ctx.Store)
 	}
 
-	ctx, err = BuildContext(env, "/work", "/srv/agents/")
+	ctx, err = BuildContext(env, testenv.Path("/work"), testenv.Path("/srv/agents/"))
 	if err != nil {
 		t.Fatalf("BuildContext: %v", err)
 	}
-	if ctx.Store != "/srv/agents" {
+	if ctx.Store != testenv.Path("/srv/agents") {
 		t.Errorf("Store = %q", ctx.Store)
 	}
-	if ctx.SourceFile != "/srv/agents/AGENTS.global.md" {
+	if ctx.SourceFile != testenv.Path("/srv/agents/AGENTS.global.md") {
 		t.Errorf("SourceFile = %q", ctx.SourceFile)
 	}
 
-	if _, err := BuildContext(env, "/work", "relative"); err == nil || err.Error() != "store must be an absolute path: relative" {
+	if _, err := BuildContext(env, testenv.Path("/work"), "relative"); err == nil || err.Error() != "store must be an absolute path: relative" {
 		t.Errorf("relative store error = %v", err)
 	}
 }
@@ -632,6 +642,9 @@ func TestWithCopy(t *testing.T) {
 	home := t.TempDir()
 	ctx, err := BuildContext(lookupFrom(map[string]string{"HOME": home}), home, filepath.Join(home, ".loadout"))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if ctx, err = ctx.WithCopy(testenv.LinkModes(IDs(ctx.Harnesses))); err != nil {
 		t.Fatal(err)
 	}
 	if !harnessByID(t, ctx, "antigravity").Copy {

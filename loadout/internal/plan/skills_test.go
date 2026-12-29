@@ -9,6 +9,7 @@ import (
 
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
 	"github.com/johnnymayodev/loadout/loadout/internal/skill"
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 )
 
 func makeSkillDir(t *testing.T, root, name string) string {
@@ -266,6 +267,7 @@ func TestSkillAvailability(t *testing.T) {
 	})
 
 	t.Run("a selected managed reserved link stays linked", func(t *testing.T) {
+		testenv.NeedsSymlinks(t)
 		plan, err := SkillReconcile([]SkillCell{cell}, map[string]bool{cell.Key(): true}, t.TempDir())
 		if err != nil {
 			t.Fatalf("SkillReconcile: %v", err)
@@ -283,6 +285,7 @@ func TestCreateSkillLinks(t *testing.T) {
 	cell := skillCell(t, "alpha", h, root)
 
 	t.Run("creates missing directories and links", func(t *testing.T) {
+		testenv.NeedsSymlinks(t)
 		var stdout, stderr bytes.Buffer
 		ctx := testContext(t)
 		if err := CreateSkillLinks([]SkillCell{cell}, ctx, &stdout, &stderr); err != nil {

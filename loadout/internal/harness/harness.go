@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -34,8 +35,9 @@ type Harness struct {
 	Executables []string
 	InstallDirs []string
 	// Copy is true when the harness receives copies of the store's items
-	// instead of symlinks into the store. It starts at the harness's default
-	// and the config can override it (see Context.WithCopy).
+	// instead of symlinks into the store. It starts at the harness's default,
+	// which is always true on Windows, and the config can override it (see
+	// Context.WithCopy).
 	Copy bool
 }
 
@@ -73,9 +75,15 @@ const (
 type LookupEnv func(key string) (string, bool)
 
 // ResolveHome returns HOME from the environment lookup. It must be set to an
-// absolute path.
+// absolute path. Windows shells usually leave HOME unset, so there USERPROFILE
+// stands in for a HOME that is unset or not a Windows path.
 func ResolveHome(lookup LookupEnv) (string, error) {
 	home, _ := lookup("HOME")
+	if runtime.GOOS == "windows" && !filepath.IsAbs(home) {
+		if profile, _ := lookup("USERPROFILE"); profile != "" {
+			home = profile
+		}
+	}
 	if home == "" {
 		return "", errors.New("HOME must be set")
 	}
@@ -238,6 +246,14 @@ func BuildContext(lookup LookupEnv, cwd, store string) (Context, error) {
 		},
 	}
 
+	if runtime.GOOS == "windows" {
+		// Creating a symlink on Windows needs Developer Mode or an elevated
+		// shell, so every harness gets copies unless the config says otherwise.
+		for i := range harnesses {
+			harnesses[i].Copy = true
+		}
+	}
+
 	path, _ := lookup("PATH")
 	return Context{
 		Home:       home,
@@ -327,6 +343,16 @@ func AssertSourceFile(ctx Context) error {
 	return nil
 }
 
+// SamePath reports whether a and b are spellings of one path. The comparison is
+// lexical, and ignores case on Windows.
+func SamePath(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
 // linkPointsAt reports whether the symlink at linkPath points at source. A
 // relative destination is resolved against the link's own directory and both
 // sides are cleaned, so semantically identical spellings compare equal.
@@ -340,7 +366,7 @@ func linkPointsAt(linkPath, source string) (bool, error) {
 	if !filepath.IsAbs(dest) {
 		dest = filepath.Join(filepath.Dir(linkPath), dest)
 	}
-	return filepath.Clean(dest) == filepath.Clean(source), nil
+	return SamePath(dest, source), nil
 }
 
 // TargetState classifies the filesystem entry at target relative to source,
@@ -367,6 +393,10 @@ func TargetState(target, source string) (State, error) {
 	return Path, nil
 }
 
+// windowsExecutables are the extensions a command can have on Windows, where
+// the extension rather than a permission bit makes a file executable.
+var windowsExecutables = []string{".com", ".exe", ".bat", ".cmd"}
+
 // HasExecutable reports whether name resolves to an executable file on
 // searchPath. An empty PATH entry (including an unset PATH) searches cwd.
 func HasExecutable(name, searchPath, cwd string) bool {
@@ -381,6 +411,14 @@ func HasExecutable(name, searchPath, cwd string) bool {
 		candidate := filepath.Join(entry, name)
 		if !filepath.IsAbs(candidate) {
 			candidate = filepath.Join(cwd, candidate)
+		}
+		if runtime.GOOS == "windows" {
+			for _, ext := range windowsExecutables {
+				if info, err := os.Stat(candidate + ext); err == nil && info.Mode().IsRegular() {
+					return true
+				}
+			}
+			continue
 		}
 		info, err := os.Stat(candidate)
 		if err != nil {
@@ -434,7 +472,8 @@ func IsInstalled(h Harness, ctx Context) (bool, error) {
 }
 
 // DisplayPath renders path relative to home with a ~ prefix, or unchanged
-// when it is not below home.
+// when it is not below home. A shortened path uses forward slashes on every
+// system; PowerShell and Git Bash both accept it.
 func DisplayPath(path, home string) string {
 	rel, err := filepath.Rel(home, path)
 	if err != nil {
@@ -444,7 +483,7 @@ func DisplayPath(path, home string) string {
 		return "~"
 	}
 	if rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "~/" + rel
+		return "~/" + filepath.ToSlash(rel)
 	}
 	return path
 }

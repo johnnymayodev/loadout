@@ -3,8 +3,12 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 )
 
 func writeFile(t *testing.T, path, contents string, perm os.FileMode) {
@@ -68,9 +72,9 @@ func TestManifestRoundTrip(t *testing.T) {
 func TestManifestCopies(t *testing.T) {
 	dir := t.TempDir()
 	m := Manifest{Items: []Entry{{ID: InstructionsID, Hash: "sha256:00"}}}
-	m = m.WithCopy(Copy{Target: "/h/.gemini/AGENTS.md", ID: InstructionsID, Hash: "sha256:01"})
-	m = m.WithCopy(Copy{Target: "/h/.gemini/config/skills/why", ID: "skills/global/why", Hash: "sha256:02"})
-	m = m.WithCopy(Copy{Target: "/h/.gemini/AGENTS.md", ID: InstructionsID, Hash: "sha256:03"})
+	m = m.WithCopy(Copy{Target: testenv.Path("/h/.gemini/AGENTS.md"), ID: InstructionsID, Hash: "sha256:01"})
+	m = m.WithCopy(Copy{Target: testenv.Path("/h/.gemini/config/skills/why"), ID: "skills/global/why", Hash: "sha256:02"})
+	m = m.WithCopy(Copy{Target: testenv.Path("/h/.gemini/AGENTS.md"), ID: InstructionsID, Hash: "sha256:03"})
 	if err := SaveManifest(dir, m); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +85,7 @@ func TestManifestCopies(t *testing.T) {
 	if len(got.Copies) != 2 {
 		t.Fatalf("copies = %+v, want 2 (a repeated target replaces its record)", got.Copies)
 	}
-	if c, ok := got.FindCopy("/h/.gemini/AGENTS.md"); !ok || c.Hash != "sha256:03" {
+	if c, ok := got.FindCopy(testenv.Path("/h/.gemini/AGENTS.md")); !ok || c.Hash != "sha256:03" {
 		t.Errorf("FindCopy = %+v, %v", c, ok)
 	}
 	if copies := got.CopiesOf("skills/global/why"); len(copies) != 1 {
@@ -91,22 +95,22 @@ func TestManifestCopies(t *testing.T) {
 	if next := got.WithoutItem(InstructionsID); len(next.Items) != 0 || len(next.Copies) != 2 {
 		t.Errorf("WithoutItem = %+v", next)
 	}
-	if next := got.WithoutCopy("/h/.gemini/AGENTS.md"); len(next.Copies) != 1 {
+	if next := got.WithoutCopy(testenv.Path("/h/.gemini/AGENTS.md")); len(next.Copies) != 1 {
 		t.Errorf("WithoutCopy = %+v", next.Copies)
 	}
 }
 
 func TestItemID(t *testing.T) {
-	dir := "/store"
+	dir := testenv.Path("/store")
 	cases := map[string]struct {
 		id string
 		ok bool
 	}{
-		"/store/AGENTS.global.md":         {InstructionsID, true},
-		"/store/skills/global/why":        {"skills/global/why", true},
-		"/store/skills/global":            {"", false},
-		"/elsewhere/skills/global/why":    {"", false},
-		"/store/skills/global/why/nested": {"", false},
+		testenv.Path("/store/AGENTS.global.md"):         {InstructionsID, true},
+		testenv.Path("/store/skills/global/why"):        {"skills/global/why", true},
+		testenv.Path("/store/skills/global"):            {"", false},
+		testenv.Path("/elsewhere/skills/global/why"):    {"", false},
+		testenv.Path("/store/skills/global/why/nested"): {"", false},
 	}
 	for path, want := range cases {
 		id, ok := ItemID(dir, path)
@@ -117,6 +121,7 @@ func TestItemID(t *testing.T) {
 }
 
 func TestLoadManifestRejectsInvalidFiles(t *testing.T) {
+	target := strconv.Quote(testenv.Path("/h/a"))
 	cases := map[string]struct {
 		contents string
 		wantErr  string
@@ -127,8 +132,8 @@ func TestLoadManifestRejectsInvalidFiles(t *testing.T) {
 		"bad prefix":    {`{"items":[{"id":"other/global/why","source":"x","hash":"y"}]}`, `invalid item id: "other/global/why"`},
 		"duplicate":     {`{"items":[{"id":"instructions"},{"id":"instructions"}]}`, `duplicate item "instructions"`},
 		"relative copy": {`{"items":[],"copies":[{"target":"rel/AGENTS.md","id":"instructions","hash":"y"}]}`, "copy target must be a clean absolute path"},
-		"bad copy id":   {`{"items":[],"copies":[{"target":"/h/AGENTS.md","id":"skills/../x","hash":"y"}]}`, `invalid item id: "skills/../x"`},
-		"repeat copy":   {`{"items":[],"copies":[{"target":"/h/a","id":"instructions"},{"target":"/h/a","id":"instructions"}]}`, `duplicate copy "/h/a"`},
+		"bad copy id":   {`{"items":[],"copies":[{"target":` + target + `,"id":"skills/../x","hash":"y"}]}`, `invalid item id: "skills/../x"`},
+		"repeat copy":   {`{"items":[],"copies":[{"target":` + target + `,"id":"instructions"},{"target":` + target + `,"id":"instructions"}]}`, `duplicate copy ` + target},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -144,17 +149,17 @@ func TestLoadManifestRejectsInvalidFiles(t *testing.T) {
 
 func TestItemPath(t *testing.T) {
 	cases := map[string]string{
-		InstructionsID:      "/store/AGENTS.global.md",
-		"skills/global/why": "/store/skills/global/why",
-		"skills/go/testing": "/store/skills/go/testing",
+		InstructionsID:      testenv.Path("/store/AGENTS.global.md"),
+		"skills/global/why": testenv.Path("/store/skills/global/why"),
+		"skills/go/testing": testenv.Path("/store/skills/go/testing"),
 	}
 	for id, want := range cases {
-		if got, err := ItemPath("/store", id); err != nil || got != want {
+		if got, err := ItemPath(testenv.Path("/store"), id); err != nil || got != want {
 			t.Errorf("ItemPath(%q) = %q, %v; want %q", id, got, err, want)
 		}
 	}
 	for _, id := range []string{"", "skills", "skills/global", "skills/global/why/extra", "skills/./why", "skills/global/..", "/skills/global/why"} {
-		if _, err := ItemPath("/store", id); err == nil {
+		if _, err := ItemPath(testenv.Path("/store"), id); err == nil {
 			t.Errorf("ItemPath(%q) unexpectedly succeeded", id)
 		}
 	}
@@ -208,6 +213,9 @@ func TestHash(t *testing.T) {
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
+			if name == "executable bit" && runtime.GOOS == "windows" {
+				t.Skip("Windows has no executable bit")
+			}
 			dir := filepath.Join(t.TempDir(), "skill")
 			writeSkill(t, dir)
 			change(t, dir)
@@ -230,9 +238,7 @@ func TestHash(t *testing.T) {
 	t.Run("rejects symlinks", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "skill")
 		writeSkill(t, dir)
-		if err := os.Symlink("/etc/passwd", filepath.Join(dir, "link")); err != nil {
-			t.Fatal(err)
-		}
+		testenv.Symlink(t, testenv.Path("/etc/passwd"), filepath.Join(dir, "link"))
 		if _, err := Hash(dir); err == nil || !strings.Contains(err.Error(), "not a regular file or directory") {
 			t.Errorf("Hash error = %v", err)
 		}
@@ -240,9 +246,7 @@ func TestHash(t *testing.T) {
 
 	t.Run("rejects a symlinked root", func(t *testing.T) {
 		link := filepath.Join(t.TempDir(), "link")
-		if err := os.Symlink(a, link); err != nil {
-			t.Fatal(err)
-		}
+		testenv.Symlink(t, a, link)
 		if _, err := Hash(link); err == nil || !strings.Contains(err.Error(), "not a regular file or directory") {
 			t.Errorf("Hash error = %v", err)
 		}
@@ -372,9 +376,7 @@ func TestUnusable(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := filepath.Join(root, "link")
-	if err := os.Symlink(clone, link); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Symlink(t, clone, link)
 
 	for _, tc := range []struct{ dir, want string }{
 		{filepath.Join(root, "missing"), ""},

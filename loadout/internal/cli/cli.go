@@ -158,7 +158,11 @@ func RunWith(args []string, opts Options) int {
 		Out:         opts.Stdout,
 		Err:         opts.Stderr,
 		Interactive: opts.Interactive,
-		TTY:         opts.TTY,
+	}
+	// A nil *os.File in an io.Reader is not a nil reader: Bubble Tea would read
+	// from it and fail. Windows has no /dev/tty, so TTY is nil there.
+	if opts.TTY != nil {
+		prompt.TTY = opts.TTY
 	}
 
 	var runErr error

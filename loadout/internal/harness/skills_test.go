@@ -4,24 +4,26 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 )
 
 func TestBuildContextSkillsPaths(t *testing.T) {
-	ctx, err := BuildContext(lookupFrom(map[string]string{"HOME": "/home/user"}), "/work", "")
+	ctx, err := BuildContext(lookupFrom(map[string]string{"HOME": testenv.Path("/home/user")}), testenv.Path("/work"), "")
 	if err != nil {
 		t.Fatalf("BuildContext: %v", err)
 	}
 	want := map[string]string{
-		"opencode":    "/home/user/.config/opencode/skills",
-		"codex":       "/home/user/.agents/skills",
-		"pi":          "/home/user/.pi/agent/skills",
-		"omp":         "/home/user/.omp/agent/skills",
-		"hermes":      "/home/user/.hermes/skills",
-		"claude":      "/home/user/.claude/skills",
-		"cursor":      "/home/user/.cursor/skills",
-		"muse":        "/home/user/.config/muse/skills",
-		"grok":        "/home/user/.grok/skills",
-		"antigravity": "/home/user/.gemini/config/skills",
+		"opencode":    testenv.Path("/home/user/.config/opencode/skills"),
+		"codex":       testenv.Path("/home/user/.agents/skills"),
+		"pi":          testenv.Path("/home/user/.pi/agent/skills"),
+		"omp":         testenv.Path("/home/user/.omp/agent/skills"),
+		"hermes":      testenv.Path("/home/user/.hermes/skills"),
+		"claude":      testenv.Path("/home/user/.claude/skills"),
+		"cursor":      testenv.Path("/home/user/.cursor/skills"),
+		"muse":        testenv.Path("/home/user/.config/muse/skills"),
+		"grok":        testenv.Path("/home/user/.grok/skills"),
+		"antigravity": testenv.Path("/home/user/.gemini/config/skills"),
 	}
 	for id, wantDir := range want {
 		if got := harnessByID(t, ctx, id).SkillsDir; got != wantDir {
@@ -33,82 +35,82 @@ func TestBuildContextSkillsPaths(t *testing.T) {
 func TestSkillsPathsFollowEnvironmentOverrides(t *testing.T) {
 	t.Run("Codex skills ignore CODEX_HOME", func(t *testing.T) {
 		env := map[string]string{
-			"HOME":        "/home/user",
-			"CODEX_HOME":  "/custom/codex",
-			"HERMES_HOME": "/custom/hermes",
+			"HOME":        testenv.Path("/home/user"),
+			"CODEX_HOME":  testenv.Path("/custom/codex"),
+			"HERMES_HOME": testenv.Path("/custom/hermes"),
 		}
-		ctx, err := BuildContext(lookupFrom(env), "/work", "")
+		ctx, err := BuildContext(lookupFrom(env), testenv.Path("/work"), "")
 		if err != nil {
 			t.Fatalf("BuildContext: %v", err)
 		}
 		codex := harnessByID(t, ctx, "codex")
-		if codex.Target != "/custom/codex/AGENTS.md" {
+		if codex.Target != testenv.Path("/custom/codex/AGENTS.md") {
 			t.Errorf("codex target = %q, want the CODEX_HOME instructions target", codex.Target)
 		}
-		if codex.SkillsDir != "/home/user/.agents/skills" {
+		if codex.SkillsDir != testenv.Path("/home/user/.agents/skills") {
 			t.Errorf("codex SkillsDir = %q, want ~/.agents/skills", codex.SkillsDir)
 		}
-		if got := harnessByID(t, ctx, "hermes").SkillsDir; got != "/custom/hermes/skills" {
+		if got := harnessByID(t, ctx, "hermes").SkillsDir; got != testenv.Path("/custom/hermes/skills") {
 			t.Errorf("hermes SkillsDir = %q", got)
 		}
 	})
 
 	t.Run("relative HERMES_HOME resolves against cwd", func(t *testing.T) {
-		env := map[string]string{"HOME": "/home/user", "HERMES_HOME": "rel-hermes"}
-		ctx, err := BuildContext(lookupFrom(env), "/work/dir", "")
+		env := map[string]string{"HOME": testenv.Path("/home/user"), "HERMES_HOME": "rel-hermes"}
+		ctx, err := BuildContext(lookupFrom(env), testenv.Path("/work/dir"), "")
 		if err != nil {
 			t.Fatalf("BuildContext: %v", err)
 		}
-		if got := harnessByID(t, ctx, "hermes").SkillsDir; got != "/work/dir/rel-hermes/skills" {
+		if got := harnessByID(t, ctx, "hermes").SkillsDir; got != testenv.Path("/work/dir/rel-hermes/skills") {
 			t.Errorf("hermes SkillsDir = %q", got)
 		}
 	})
 
 	t.Run("absolute overrides are kept", func(t *testing.T) {
 		env := map[string]string{
-			"HOME":                "/home/user",
-			"HERMES_HOME":         "/abs/hermes/",
-			"PI_CONFIG_DIR":       "/abs/config",
+			"HOME":                testenv.Path("/home/user"),
+			"HERMES_HOME":         testenv.Path("/abs/hermes/"),
+			"PI_CONFIG_DIR":       testenv.Path("/abs/config"),
 			"PI_PROFILE":          "work",
-			"PI_CODING_AGENT_DIR": "/abs/agent",
+			"PI_CODING_AGENT_DIR": testenv.Path("/abs/agent"),
 		}
-		ctx, err := BuildContext(lookupFrom(env), "/work", "")
+		ctx, err := BuildContext(lookupFrom(env), testenv.Path("/work"), "")
 		if err != nil {
 			t.Fatalf("BuildContext: %v", err)
 		}
-		if got := harnessByID(t, ctx, "hermes").SkillsDir; got != "/abs/hermes/skills" {
+		if got := harnessByID(t, ctx, "hermes").SkillsDir; got != testenv.Path("/abs/hermes/skills") {
 			t.Errorf("hermes SkillsDir = %q", got)
 		}
-		if got := harnessByID(t, ctx, "omp").SkillsDir; got != "/abs/config/profiles/work/agent/skills" {
+		if got := harnessByID(t, ctx, "omp").SkillsDir; got != testenv.Path("/abs/config/profiles/work/agent/skills") {
 			t.Errorf("OMP profile SkillsDir = %q", got)
 		}
 
-		env = map[string]string{"HOME": "/home/user", "PI_CODING_AGENT_DIR": "/abs/agent"}
-		ctx, err = BuildContext(lookupFrom(env), "/work", "")
+		env = map[string]string{"HOME": testenv.Path("/home/user"), "PI_CODING_AGENT_DIR": testenv.Path("/abs/agent")}
+		ctx, err = BuildContext(lookupFrom(env), testenv.Path("/work"), "")
 		if err != nil {
 			t.Fatalf("BuildContext: %v", err)
 		}
-		if got := harnessByID(t, ctx, "omp").SkillsDir; got != "/abs/agent/skills" {
+		if got := harnessByID(t, ctx, "omp").SkillsDir; got != testenv.Path("/abs/agent/skills") {
 			t.Errorf("OMP agent SkillsDir = %q", got)
 		}
 	})
 
 	t.Run("OMP profiles and agent dirs apply to skills", func(t *testing.T) {
-		env := map[string]string{"HOME": "/home/user", "PI_PROFILE": "work"}
-		ctx, err := BuildContext(lookupFrom(env), "/work", "")
+		env := map[string]string{"HOME": testenv.Path("/home/user"), "PI_PROFILE": "work"}
+		ctx, err := BuildContext(lookupFrom(env), testenv.Path("/work"), "")
 		if err != nil {
 			t.Fatalf("BuildContext: %v", err)
 		}
-		if got := harnessByID(t, ctx, "omp").SkillsDir; got != "/home/user/.omp/profiles/work/agent/skills" {
+		if got := harnessByID(t, ctx, "omp").SkillsDir; got != testenv.Path("/home/user/.omp/profiles/work/agent/skills") {
 			t.Errorf("OMP profile SkillsDir = %q", got)
 		}
 
-		env = map[string]string{"HOME": "/home/user", "PI_CODING_AGENT_DIR": "rel-agent"}
-		ctx, err = BuildContext(lookupFrom(env), "/work", "")
+		env = map[string]string{"HOME": testenv.Path("/home/user"), "PI_CODING_AGENT_DIR": "rel-agent"}
+		ctx, err = BuildContext(lookupFrom(env), testenv.Path("/work"), "")
 		if err != nil {
 			t.Fatalf("BuildContext: %v", err)
 		}
-		if got := harnessByID(t, ctx, "omp").SkillsDir; got != "/work/rel-agent/skills" {
+		if got := harnessByID(t, ctx, "omp").SkillsDir; got != testenv.Path("/work/rel-agent/skills") {
 			t.Errorf("OMP agent SkillsDir = %q", got)
 		}
 	})
@@ -117,30 +119,30 @@ func TestSkillsPathsFollowEnvironmentOverrides(t *testing.T) {
 func TestMuseFollowsXDGConfigHome(t *testing.T) {
 	t.Run("absolute XDG_CONFIG_HOME", func(t *testing.T) {
 		ctx, err := BuildContext(lookupFrom(map[string]string{
-			"HOME":            "/home/user",
-			"XDG_CONFIG_HOME": "/custom/config",
-		}), "/work", "")
+			"HOME":            testenv.Path("/home/user"),
+			"XDG_CONFIG_HOME": testenv.Path("/custom/config"),
+		}), testenv.Path("/work"), "")
 		if err != nil {
 			t.Fatalf("BuildContext: %v", err)
 		}
 		muse := harnessByID(t, ctx, "muse")
-		if got, want := muse.Target, "/custom/config/muse/AGENTS.md"; got != want {
+		if got, want := muse.Target, testenv.Path("/custom/config/muse/AGENTS.md"); got != want {
 			t.Errorf("muse target = %q, want %q", got, want)
 		}
-		if got, want := muse.SkillsDir, "/custom/config/muse/skills"; got != want {
+		if got, want := muse.SkillsDir, testenv.Path("/custom/config/muse/skills"); got != want {
 			t.Errorf("muse SkillsDir = %q, want %q", got, want)
 		}
 	})
 
 	t.Run("relative XDG_CONFIG_HOME is ignored", func(t *testing.T) {
 		ctx, err := BuildContext(lookupFrom(map[string]string{
-			"HOME":            "/home/user",
+			"HOME":            testenv.Path("/home/user"),
 			"XDG_CONFIG_HOME": "relative/config",
-		}), "/work", "")
+		}), testenv.Path("/work"), "")
 		if err != nil {
 			t.Fatalf("BuildContext: %v", err)
 		}
-		if got, want := harnessByID(t, ctx, "muse").Target, "/home/user/.config/muse/AGENTS.md"; got != want {
+		if got, want := harnessByID(t, ctx, "muse").Target, testenv.Path("/home/user/.config/muse/AGENTS.md"); got != want {
 			t.Errorf("muse target = %q, want %q", got, want)
 		}
 	})
@@ -161,9 +163,7 @@ func TestVisibleSkillsShowsInstalledHarnessesOnly(t *testing.T) {
 	if err := os.MkdirAll(codexSkills, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(source, filepath.Join(codexSkills, "git-release")); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Symlink(t, source, filepath.Join(codexSkills, "git-release"))
 
 	visible, err := VisibleSkills(ctx, false)
 	if err != nil {

@@ -32,7 +32,8 @@ func CellKey(skillName, harnessID string) string {
 }
 
 // ValidateName accepts one plain path component and rejects anything that
-// could escape a skills root.
+// could escape a skills root, including Windows device names such as NUL when
+// running there.
 func ValidateName(name string) error {
 	if name == "" {
 		return errors.New("skill name must not be empty")
@@ -40,7 +41,7 @@ func ValidateName(name string) error {
 	if name == "." || name == ".." {
 		return fmt.Errorf("invalid skill name: %q", name)
 	}
-	if filepath.IsAbs(name) || filepath.Base(name) != name || strings.ContainsAny(name, `/\`) {
+	if filepath.IsAbs(name) || filepath.Base(name) != name || strings.ContainsAny(name, `/\`) || !filepath.IsLocal(name) {
 		return fmt.Errorf("invalid skill name: %q", name)
 	}
 	for _, r := range name {

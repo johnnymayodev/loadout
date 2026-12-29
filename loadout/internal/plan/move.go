@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 
@@ -43,7 +44,7 @@ func Move(ctx harness.Context, to string) (MovePlan, error) {
 	if !filepath.IsAbs(to) {
 		return MovePlan{}, fmt.Errorf("store path must be absolute: %s", to)
 	}
-	if to == from || strings.HasPrefix(to, from+string(filepath.Separator)) {
+	if _, inside := relInside(from, to); inside {
 		return MovePlan{}, fmt.Errorf("the new store path is inside the current store: %s", harness.DisplayPath(to, ctx.Home))
 	}
 	info, err := os.Lstat(to)
@@ -74,6 +75,23 @@ func Move(ctx harness.Context, to string) (MovePlan, error) {
 	}
 	p.Links, err = storeLinks(ctx, from, to)
 	return p, err
+}
+
+// relInside returns path relative to dir, and whether path is dir itself or
+// below it.
+func relInside(dir, path string) (string, bool) {
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return rel, true
+}
+
+// crossesFilesystems reports whether a rename failed because its two paths are
+// on different filesystems. Go does not map the Windows error to EXDEV.
+func crossesFilesystems(err error) bool {
+	const errorNotSameDevice = syscall.Errno(17) // EEXIST on Unix
+	return errors.Is(err, syscall.EXDEV) || (runtime.GOOS == "windows" && errors.Is(err, errorNotSameDevice))
 }
 
 // storeLinks finds every harness symlink into from: each instructions
@@ -118,8 +136,8 @@ func storeLinks(ctx harness.Context, from, to string) ([]Relink, error) {
 			dest = filepath.Join(filepath.Dir(target), dest)
 		}
 		dest = filepath.Clean(dest)
-		rel, err := filepath.Rel(from, dest)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		rel, inside := relInside(from, dest)
+		if !inside {
 			continue
 		}
 		links = append(links, Relink{Target: target, From: dest, To: filepath.Join(to, rel)})
@@ -157,7 +175,7 @@ func ApplyMove(p MovePlan, ctx harness.Context, save func() error, stdout, stder
 		case err == nil:
 			fmt.Fprintf(stdout, "moved %s to %s\n", display(p.From), display(p.To))
 			undoStore = func() error { return rename(p.To, p.From) }
-		case errors.Is(err, syscall.EXDEV):
+		case crossesFilesystems(err):
 			undoStore = func() error { return os.RemoveAll(p.To) }
 			if err := copyStore(p.From, p.To); err != nil {
 				return errors.Join(err, undoStore())
@@ -171,11 +189,12 @@ func ApplyMove(p MovePlan, ctx harness.Context, save func() error, stdout, stder
 
 	var done []Relink
 	undo := func(cause error) error {
-		errs := []error{cause}
+		// The store goes back first: Windows makes a file or a directory
+		// symlink depending on what its destination is.
+		errs := []error{cause, undoStore()}
 		for i := len(done) - 1; i >= 0; i-- {
 			errs = append(errs, repoint(done[i].Target, done[i].From))
 		}
-		errs = append(errs, undoStore())
 		return errors.Join(errs...)
 	}
 	for _, link := range p.Links {
@@ -201,12 +220,27 @@ func ApplyMove(p MovePlan, ctx harness.Context, save func() error, stdout, stder
 }
 
 // repoint replaces the symlink at target with one to dest, through a
-// temporary symlink and a rename so target is never missing.
+// temporary symlink and a rename so target is never missing. Windows cannot
+// rename over a directory symlink, so there the old symlink is first moved
+// aside, and put back if the swap fails.
 func repoint(target, dest string) error {
 	temp := filepath.Join(filepath.Dir(target), ".loadout-"+filepath.Base(target))
 	os.Remove(temp)
 	if err := os.Symlink(dest, temp); err != nil {
 		return err
+	}
+	if runtime.GOOS == "windows" {
+		aside, err := tempSibling(target)
+		if err != nil {
+			return errors.Join(err, os.Remove(temp))
+		}
+		if err := rename(target, aside); err != nil {
+			return errors.Join(err, os.Remove(temp))
+		}
+		if err := rename(temp, target); err != nil {
+			return errors.Join(err, os.Remove(temp), rename(aside, target))
+		}
+		return os.Remove(aside)
 	}
 	if err := rename(temp, target); err != nil {
 		os.Remove(temp)

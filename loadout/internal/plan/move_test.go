@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -248,7 +249,7 @@ func TestMoveAcrossFilesystems(t *testing.T) {
 		t.Errorf("copied symlink = %s", got)
 	}
 	info, err := os.Stat(filepath.Join(to, "skills", "global", "why", "run.sh"))
-	if err != nil || info.Mode().Perm()&0o111 == 0 {
+	if err != nil || (info.Mode().Perm()&0o111 == 0 && runtime.GOOS != "windows") {
 		t.Errorf("copied script = %v, %v", info, err)
 	}
 	if got := readLink(t, claude.Target); got != filepath.Join(to, "AGENTS.global.md") {

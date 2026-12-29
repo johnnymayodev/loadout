@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
 	"github.com/johnnymayodev/loadout/loadout/internal/store"
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 )
 
 // copyFixture installs the instructions and global/why into a store and
@@ -202,9 +204,7 @@ func TestCopySyncConvertsForm(t *testing.T) {
 func TestCopyRefusesSymlinksInSource(t *testing.T) {
 	f, h := copyFixture(t)
 	cell := whyCell(f, h)
-	if err := os.Symlink("SKILL.md", filepath.Join(cell.Source, "alias.md")); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Symlink(t, "SKILL.md", filepath.Join(cell.Source, "alias.md"))
 	var stdout, stderr bytes.Buffer
 	err := CreateSkillLinks([]SkillCell{cell}, f.ctx, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "not a regular file or directory") {
@@ -217,6 +217,9 @@ func TestCopyRefusesSymlinksInSource(t *testing.T) {
 }
 
 func TestCopyKeepsExecutableBit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no executable bit")
+	}
 	f, h := copyFixture(t)
 	cell := whyCell(f, h)
 	script := filepath.Join(cell.Source, "scripts", "run.sh")

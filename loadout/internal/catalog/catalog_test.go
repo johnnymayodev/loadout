@@ -11,10 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/johnnymayodev/loadout/loadout/internal/store"
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 )
 
 func writeFile(t *testing.T, path, contents string, perm os.FileMode) {
@@ -240,9 +242,7 @@ func TestLocalCatalog(t *testing.T) {
 
 func TestLocalCatalogMarksSymlinkedContentUnavailable(t *testing.T) {
 	root := writeTree(t)
-	if err := os.Symlink("/etc/passwd", filepath.Join(root, "skills", "global", "why", "link")); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Symlink(t, "/etc/passwd", filepath.Join(root, "skills", "global", "why", "link"))
 	src, err := LocalSource(root)
 	if err != nil {
 		t.Fatal(err)
@@ -463,7 +463,7 @@ func TestMaterialize(t *testing.T) {
 				}
 			}
 			info, err := os.Stat(filepath.Join(dst, "why", "scripts", "run.sh"))
-			if err != nil || info.Mode().Perm()&0o100 == 0 {
+			if err != nil || (info.Mode().Perm()&0o100 == 0 && runtime.GOOS != "windows") {
 				t.Errorf("run.sh lost its executable bit: %v, %v", info, err)
 			}
 			if data, err := os.ReadFile(filepath.Join(dst, "AGENTS.global.md")); err != nil || string(data) != "rules\n" {

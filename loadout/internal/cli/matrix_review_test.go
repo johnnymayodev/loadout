@@ -9,6 +9,7 @@ import (
 
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
 	"github.com/johnnymayodev/loadout/loadout/internal/skill"
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 	"github.com/johnnymayodev/loadout/loadout/internal/ui"
 )
 
@@ -18,6 +19,9 @@ func matrixFixture(t *testing.T) (harness.Context, ui.SkillsMatrix) {
 	env := map[string]string{"HOME": home, "PATH": "/nonexistent", "CODEX_HOME": filepath.Join(home, ".codex")}
 	ctx, err := harness.BuildContext(func(k string) (string, bool) { v, ok := env[k]; return v, ok }, home, "")
 	if err != nil {
+		t.Fatal(err)
+	}
+	if ctx, err = ctx.WithCopy(testenv.LinkModes(harness.IDs(ctx.Harnesses))); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(ctx.Store, "skills", "go", "why"), 0o755); err != nil {
@@ -50,6 +54,7 @@ func TestBuildSkillsMatrixInstructionsRow(t *testing.T) {
 }
 
 func TestMatrixReview(t *testing.T) {
+	testenv.NeedsSymlinks(t)
 	ctx, matrix := matrixFixture(t)
 	review := matrixReview(matrix, ctx)
 

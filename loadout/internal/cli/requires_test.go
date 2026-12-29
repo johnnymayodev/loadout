@@ -9,6 +9,7 @@ import (
 
 	"github.com/johnnymayodev/loadout/loadout/internal/cli"
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 )
 
 // writeDependentSkills installs user, which requires base, and lone, which
@@ -42,6 +43,7 @@ func runSkills(t *testing.T, home string, args ...string) (int, string, string) 
 }
 
 func TestSkillsLinkLinksRequiredSkills(t *testing.T) {
+	testenv.NeedsSymlinks(t)
 	home := t.TempDir()
 	writeDependentSkills(t, home)
 	if code, out, errOut := runSkills(t, home, "link", "user"); code != 0 {
@@ -63,6 +65,7 @@ func TestSkillsLinkLinksRequiredSkills(t *testing.T) {
 }
 
 func TestSkillsUnlinkRefusesRequiredSkill(t *testing.T) {
+	testenv.NeedsSymlinks(t)
 	home := t.TempDir()
 	writeDependentSkills(t, home)
 	if code, out, errOut := runSkills(t, home, "link", "user"); code != 0 {

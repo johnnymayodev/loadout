@@ -15,6 +15,7 @@ import (
 	"github.com/johnnymayodev/loadout/loadout/internal/config"
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
 	"github.com/johnnymayodev/loadout/loadout/internal/store"
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 )
 
 func runList(t *testing.T, home string, args ...string) (int, string, string) {
@@ -261,6 +262,7 @@ func TestCopyOverrideFromConfig(t *testing.T) {
 }
 
 func TestSyncRecopiesEditedCopy(t *testing.T) {
+	testenv.NeedsSymlinks(t)
 	home := t.TempDir()
 	writeSource(t, home)
 	if code, _, stderr := runList(t, home, "sync"); code != 0 {
