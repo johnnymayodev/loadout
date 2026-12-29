@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -89,7 +90,7 @@ func TestMove(t *testing.T) {
 		claude.Target:                             filepath.Join(to, "AGENTS.global.md"),
 		filepath.Join(claude.SkillsDir, "why"):    filepath.Join(to, "skills", "global", "why"),
 		filepath.Join(codex.SkillsDir, "notes"):   filepath.Join(to, "notes.md"),
-		filepath.Join(codex.SkillsDir, "testing"): "/elsewhere/testing",
+		filepath.Join(codex.SkillsDir, "testing"): filepath.FromSlash("/elsewhere/testing"),
 	} {
 		if got := readLink(t, target); got != want {
 			t.Errorf("%s → %s, want %s", target, got, want)
@@ -244,11 +245,11 @@ func TestMoveAcrossFilesystems(t *testing.T) {
 	if _, err := os.Lstat(f.ctx.Store); !os.IsNotExist(err) {
 		t.Errorf("old store still exists: %v", err)
 	}
-	if got := readLink(t, filepath.Join(to, "why-link")); got != "skills/global/why" {
+	if got := readLink(t, filepath.Join(to, "why-link")); got != filepath.FromSlash("skills/global/why") {
 		t.Errorf("copied symlink = %s", got)
 	}
 	info, err := os.Stat(filepath.Join(to, "skills", "global", "why", "run.sh"))
-	if err != nil || info.Mode().Perm()&0o111 == 0 {
+	if err != nil || (info.Mode().Perm()&0o111 == 0 && runtime.GOOS != "windows") {
 		t.Errorf("copied script = %v, %v", info, err)
 	}
 	if got := readLink(t, claude.Target); got != filepath.Join(to, "AGENTS.global.md") {

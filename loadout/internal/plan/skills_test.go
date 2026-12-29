@@ -9,6 +9,7 @@ import (
 
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
 	"github.com/johnnymayodev/loadout/loadout/internal/skill"
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 )
 
 func makeSkillDir(t *testing.T, root, name string) string {
@@ -266,6 +267,7 @@ func TestSkillAvailability(t *testing.T) {
 	})
 
 	t.Run("a selected managed reserved link stays linked", func(t *testing.T) {
+		testenv.NeedsSymlinks(t)
 		plan, err := SkillReconcile([]SkillCell{cell}, map[string]bool{cell.Key(): true}, t.TempDir())
 		if err != nil {
 			t.Fatalf("SkillReconcile: %v", err)
@@ -283,6 +285,7 @@ func TestCreateSkillLinks(t *testing.T) {
 	cell := skillCell(t, "alpha", h, root)
 
 	t.Run("creates missing directories and links", func(t *testing.T) {
+		testenv.NeedsSymlinks(t)
 		var stdout, stderr bytes.Buffer
 		ctx := testContext(t)
 		if err := CreateSkillLinks([]SkillCell{cell}, ctx, &stdout, &stderr); err != nil {
@@ -410,20 +413,13 @@ func TestApplySkillsCreatesBeforeRemoving(t *testing.T) {
 }
 
 func TestRemoveManagedSkillLinksStopsOnFailure(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("running as root; permission checks do not apply")
-	}
 	root := t.TempDir()
 	makeSkillDir(t, root, "alpha")
 	ctx := testContext(t)
-	dir := filepath.Join(ctx.Home, ".claude", "skills")
-	h := skillTestHarness("claude", dir)
+	h := skillTestHarness("claude", filepath.Join(ctx.Home, ".claude", "skills"))
 	cell := skillCell(t, "alpha", h, root)
 	symlink(t, cell.Source, cell.Target)
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	testenv.BlockRemoval(t, cell.Target)
 
 	var stdout, stderr bytes.Buffer
 	err := RemoveManagedSkillLinks([]SkillCell{cell}, ctx, &stdout, &stderr)

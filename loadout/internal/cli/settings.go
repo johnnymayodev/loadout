@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -206,7 +207,7 @@ func (s *tuiState) storeReview(value string) (ui.Review, bool, error) {
 	if err != nil {
 		return ui.Review{}, false, err
 	}
-	if to == s.ctx.Store {
+	if harness.SamePath(to, s.ctx.Store) {
 		return ui.Review{}, false, nil
 	}
 	p, err := plan.Move(s.ctx, to)
@@ -262,7 +263,8 @@ func (s *tuiState) repoReview(value string) (ui.Review, bool, error) {
 }
 
 // expandStorePath turns the typed store path into an absolute path: a
-// leading ~/ is the home directory, and anything else must be absolute.
+// leading ~/ (or ~\ on Windows) is the home directory, and anything else must
+// be absolute.
 func expandStorePath(value, home string) (string, error) {
 	value = strings.TrimSpace(value)
 	switch {
@@ -270,7 +272,7 @@ func expandStorePath(value, home string) (string, error) {
 		return "", errors.New("enter a store path")
 	case value == "~":
 		value = home
-	case strings.HasPrefix(value, "~/"):
+	case len(value) > 1 && value[0] == '~' && os.IsPathSeparator(value[1]):
 		value = filepath.Join(home, value[2:])
 	case !filepath.IsAbs(value):
 		return "", fmt.Errorf("store path must be absolute or start with ~/: %s", value)

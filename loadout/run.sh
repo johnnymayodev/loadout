@@ -20,6 +20,8 @@ set -eu
 # the committed bin/loadout-<target> against bin/checksums.txt and runs it
 # with no network; that binary reads items from its own checkout. When the
 # checkout has no committed binary for this machine, it downloads as above.
+#
+# On Windows this runs in Git Bash or MSYS2; run.ps1 does the same in PowerShell.
 
 repository=johnnymayodev/loadout
 version=0.11.2
@@ -32,9 +34,11 @@ case "$os:$machine" in
   Darwin:arm64 | Darwin:aarch64) target=darwin-arm64 ;;
   Linux:x86_64 | Linux:amd64) target=linux-x64 ;;
   Linux:arm64 | Linux:aarch64) target=linux-arm64 ;;
+  # Windows on Arm runs the x64 build through emulation.
+  MINGW*:x86_64 | MSYS*:x86_64 | MINGW*:aarch64 | MSYS*:aarch64) target=windows-x64 ;;
   *)
     printf 'error: unsupported platform: %s %s\n' "$os" "$machine" >&2
-    printf 'supported: macOS and Linux (including musl-based distributions and WSL), x64 and arm64\n' >&2
+    printf 'supported: macOS and Linux (including musl-based distributions and WSL), x64 and arm64; Windows (Git Bash or MSYS2)\n' >&2
     exit 2
     ;;
 esac
@@ -50,6 +54,9 @@ else
 fi
 
 asset="loadout-$target"
+case "$target" in
+  windows-*) asset="$asset.exe" ;;
+esac
 base_url="https://github.com/${repository}/releases/download/v${version}"
 
 # checkout_bin is the bin/ directory of the checkout this script runs from,
@@ -161,9 +168,10 @@ owned_by_user() {
   [ -n "$owner" ]
 }
 
-# cache_checksum prints the entry for the asset, if any.
+# cache_checksum prints the entry for the asset, if any. sha256sum on Windows
+# writes the name as *name.
 cache_checksum() {
-  awk -v name="$asset" '$2 == name { print $1 }' "$1"
+  awk -v name="$asset" '$2 == name || $2 == "*" name { print $1 }' "$1"
 }
 
 # cache_entry_valid re-verifies a warm cache: both entries must be private

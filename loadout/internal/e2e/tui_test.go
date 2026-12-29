@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Package e2e_test drives the built loadout binary through a real
 // pseudo-terminal, covering the interactive Bubble Tea paths: the Catalog and
 // Harnesses tabs and the plan confirmation.

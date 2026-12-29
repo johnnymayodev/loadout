@@ -5,13 +5,16 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/johnnymayodev/loadout/loadout/internal/cli"
+	"github.com/johnnymayodev/loadout/loadout/internal/config"
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
 	"github.com/johnnymayodev/loadout/loadout/internal/store"
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 )
 
 // updateGolden rewrites the golden files with -update.
@@ -27,6 +30,7 @@ type scenario struct {
 	args    []string
 	fixture func(t *testing.T, home string)
 	stdin   func(home string) string
+	links   bool // the command itself creates symlinks
 }
 
 var scenarios = []scenario{
@@ -44,8 +48,8 @@ var scenarios = []scenario{
 	{name: "launch_skills_empty", stdin: constStdin("2\n")},
 	{name: "skills_empty", args: []string{"skills", "--list"}},
 	{name: "skills_list", args: []string{"skills", "--list", "--all"}, fixture: skillsWithManagedAndConflict},
-	{name: "skills_link_yes", args: []string{"skills", "link", "git-release"}, fixture: writeSkills, stdin: constStdin("yes\n")},
-	{name: "skills_link_unavailable", args: []string{"skills", "link", "synced"}, fixture: writeSkills, stdin: constStdin("yes\n")},
+	{name: "skills_link_yes", args: []string{"skills", "link", "git-release"}, fixture: writeSkills, stdin: constStdin("yes\n"), links: true},
+	{name: "skills_link_unavailable", args: []string{"skills", "link", "synced"}, fixture: writeSkills, stdin: constStdin("yes\n"), links: true},
 	{name: "skills_link_conflict", args: []string{"skills", "link", "git-release"}, fixture: skillsWithLinkConflict},
 	{name: "skills_link_missing", args: []string{"skills", "link", "missing"}, fixture: writeSkills},
 	{name: "skills_unlink_managed", args: []string{"skills", "unlink", "git-release"}, fixture: skillsWithManagedLink},
@@ -57,7 +61,7 @@ var scenarios = []scenario{
 	{name: "skills_link_leading_dash", args: []string{"skills", "link", "--", "-leading-dash"}},
 	{name: "link_decline", args: []string{"link"}, fixture: writeSource, stdin: constStdin("no\n")},
 	{name: "link_eof", args: []string{"link"}, fixture: writeSource},
-	{name: "link_yes", args: []string{"link"}, fixture: writeSource, stdin: constStdin("yes\n")},
+	{name: "link_yes", args: []string{"link"}, fixture: writeSource, stdin: constStdin("yes\n"), links: true},
 	{name: "link_not_installed", args: []string{"link"}, fixture: handMadeSource},
 	{name: "picker_not_installed", fixture: handMadeSource, stdin: constStdin("1\n")},
 	{name: "link_unrelated_symlink", args: []string{"link"}, fixture: sourceAndUnrelatedSymlink},
@@ -65,7 +69,7 @@ var scenarios = []scenario{
 	{name: "link_all_linked", args: []string{"link"}, fixture: sourceAndAllLinked},
 	{name: "sync_converts", args: []string{"sync"}, fixture: sourceAndAllLinked},
 	{name: "sync_none", args: []string{"sync"}, fixture: writeSource},
-	{name: "link_codex_override", args: []string{"link"}, fixture: sourceAndCodexOverride, stdin: constStdin("yes\n")},
+	{name: "link_codex_override", args: []string{"link"}, fixture: sourceAndCodexOverride, stdin: constStdin("yes\n"), links: true},
 	{name: "unlink_none", args: []string{"unlink"}, fixture: writeSource},
 	{name: "unlink_untouched", args: []string{"unlink"}, fixture: sourceAndUntouchedTarget},
 	{name: "unlink_managed", args: []string{"unlink"}, fixture: sourceAndManagedLink},
@@ -122,6 +126,10 @@ func TestGoldenScenarios(t *testing.T) {
 				env["HOME"] = "relative"
 			}
 
+			if sc.links {
+				testenv.NeedsSymlinks(t)
+			}
+
 			stdin := ""
 			if sc.stdin != nil {
 				stdin = sc.stdin(home)
@@ -141,15 +149,30 @@ func TestGoldenScenarios(t *testing.T) {
 			if want := readGoldenExit(t, sc.name, code); code != want {
 				t.Errorf("exit code = %d, want %d\nstderr:\n%s", code, want, stderr.String())
 			}
-			assertGolden(t, sc.name+".stdout", stdout.String(), home)
+			out := stdout.String()
+			if sc.links && runtime.GOOS == "windows" {
+				// scenarioEnv already created ~/.config for the config file.
+				out = strings.Replace(out, "created directory ~/.config/opencode\n", "created directory ~/.config\n", 1)
+			}
+			assertGolden(t, sc.name+".stdout", out, home)
 			assertGolden(t, sc.name+".stderr", stderr.String(), home)
 		})
 	}
 }
 
 // scenarioEnv mirrors the environment the reference suite runs the CLI with:
-// an isolated home, no detectable executables, and every path override.
+// an isolated home, no detectable executables, and every path override. On
+// Windows it also configures the harnesses to use symlinks like the reference,
+// unless the test wrote a config of its own.
 func scenarioEnv(home string) map[string]string {
+	path := config.Path(filepath.Join(home, ".config"))
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		if modes := linkModes(home); modes != nil {
+			if err := config.Save(path, config.Config{Copy: modes}); err != nil {
+				panic(err)
+			}
+		}
+	}
 	return map[string]string{
 		"HOME":                home,
 		"PATH":                "/nonexistent",
@@ -160,6 +183,15 @@ func scenarioEnv(home string) map[string]string {
 		"PI_PROFILE":          "",
 		"PI_CODING_AGENT_DIR": filepath.Join(home, ".omp", "agent"),
 	}
+}
+
+// linkModes returns testenv.LinkModes for every harness.
+func linkModes(home string) map[string]bool {
+	ctx, err := harness.BuildContext(lookupEnv(map[string]string{"HOME": home}), home, "")
+	if err != nil {
+		panic(err)
+	}
+	return testenv.LinkModes(harness.IDs(ctx.Harnesses))
 }
 
 func lookupEnv(env map[string]string) harness.LookupEnv {
@@ -428,6 +460,7 @@ func TestSkillsMissingItemIsAnError(t *testing.T) {
 }
 
 func TestSkillsUseInstalledItemsFromEveryGroup(t *testing.T) {
+	testenv.NeedsSymlinks(t)
 	home := t.TempDir()
 	writeSkills(t, home)
 	goSkill := filepath.Join(home, harness.SourceDirName, "skills", "go", "go-testing")
@@ -570,7 +603,13 @@ func assertGolden(t *testing.T, name, got, home string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.ReplaceAll(string(data), "{{HOME}}", home)
+	want := string(data)
+	if home != "" {
+		got = strings.ReplaceAll(got, home, "{{HOME}}")
+	}
+	if runtime.GOOS == "windows" {
+		got = strings.ReplaceAll(got, `\`, "/")
+	}
 	if got != want {
 		t.Errorf("%s mismatch\n--- got ---\n%s\n--- want ---\n%s", name, got, want)
 	}
@@ -612,7 +651,5 @@ func mustWriteFile(t *testing.T, path, contents string) {
 
 func mustSymlink(t *testing.T, target, link string) {
 	t.Helper()
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Symlink(t, target, link)
 }

@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -62,7 +63,7 @@ type Manifest struct {
 // FindCopy returns the copy recorded at target.
 func (m Manifest) FindCopy(target string) (Copy, bool) {
 	for _, c := range m.Copies {
-		if c.Target == target {
+		if harness.SamePath(c.Target, target) {
 			return c, true
 		}
 	}
@@ -91,7 +92,7 @@ func (m Manifest) WithCopy(c Copy) Manifest {
 func (m Manifest) WithoutCopy(target string) Manifest {
 	next := Manifest{Items: m.Items}
 	for _, c := range m.Copies {
-		if c.Target != target {
+		if !harness.SamePath(c.Target, target) {
 			next.Copies = append(next.Copies, c)
 		}
 	}
@@ -234,8 +235,9 @@ func Hash(path string) (string, error) {
 // fsys: SHA-256 over each entry's slash-separated path relative to root,
 // kind, and bytes, in lexical order. The kind records directories, regular
 // files, and whether a file is executable; other permission bits are left out
-// so the umask does not change the hash. Symlinks and other special files are
-// errors.
+// so the umask does not change the hash. Windows does not store an executable
+// bit, so there no file counts as executable and a tarball hashes the same as
+// its copy on disk. Symlinks and other special files are errors.
 func HashFS(fsys fs.FS, root string) (string, error) {
 	sum := sha256.New()
 	err := fs.WalkDir(fsys, root, func(name string, d fs.DirEntry, err error) error {
@@ -258,7 +260,7 @@ func HashFS(fsys fs.FS, root string) (string, error) {
 		switch {
 		case info.IsDir():
 			kind = "d"
-		case info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0:
+		case info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 && runtime.GOOS != "windows":
 			kind = "x"
 		case info.Mode().IsRegular():
 			kind = "f"

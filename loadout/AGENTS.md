@@ -30,7 +30,7 @@ Each instructions file and each skill directory is linked individually. The
 tool never replaces a harness's whole configuration or skills directory, and it
 never overwrites an existing file, directory, or unrelated symlink. Harnesses
 in copy mode (`Harness.Copy`, Antigravity by default, overridable per harness
-in the config's `copy` map) get a recorded copy instead of a symlink; the store
+in the config's `copy` map; every harness on Windows) get a recorded copy instead of a symlink; the store
 stays the single source of truth.
 
 `README.md` is the user-facing source of truth for commands, the tabs, the
@@ -60,7 +60,8 @@ internal/catalog          source catalogs (local checkout or GitHub tarball)
 internal/plan             planning, applying, and rendering symlink and copy mutations
 internal/ui               plain-text Prompter and the Bubble Tea tabs (Catalog,
                           Harnesses matrix, Settings)
-internal/runner           tests for run.sh (test-only package)
+internal/runner           tests for run.sh and run.ps1 (test-only package)
+internal/testenv          helpers that let tests run on Windows (imported by tests only)
 internal/e2e              PTY tests for the built binary (test-only package)
 ```
 
@@ -127,6 +128,24 @@ A harness counts as installed when its instructions target is already managed,
 one of its executables is on `PATH`, or one of its install directories exists.
 `--all` bypasses detection. Cursor has no global instructions file, so it is
 omitted from instruction flows and appears only in the skills matrix.
+
+### Windows
+
+Windows differences are `runtime.GOOS == "windows"` branches next to the code
+they change, not build-tagged files, so every platform compiles and vets them:
+
+- `harness.ResolveHome` falls back to `USERPROFILE`, and `HasExecutable`
+  matches by extension instead of the executable bit.
+- `harness.BuildContext` sets `Copy` on every harness, because creating a
+  symlink needs Developer Mode or an elevated shell.
+- `store.HashFS` ignores the executable bit, which Windows does not store. A
+  store is therefore not portable between Windows and Unix.
+- Compare paths with `harness.SamePath`, which ignores case on Windows.
+  `harness.DisplayPath` prints `~/` paths with forward slashes everywhere.
+- Names from a catalog must pass `filepath.IsLocal`, which rejects device
+  names and alternate data streams.
+- `/dev/tty` does not exist, so `Options.TTY` is nil. Never store a nil
+  `*os.File` in an `io.Reader`: Bubble Tea treats it as real input and dies.
 
 ### Plans and safety invariants
 
@@ -246,9 +265,14 @@ go test ./...
 go build ./...
 ```
 
-CI only runs `go vet ./...` and `go build ./...`, in one Linux job. It does not
-run tests or check formatting, so run those locally. The release workflow runs
-the full set above on Linux before it builds a release.
+On Linux, CI only runs `go vet ./...` and `go build ./...`; it does not run tests
+or check formatting, so run those locally. The release workflow runs the full
+set above on Linux before it builds a release. A second CI job vets, builds,
+and tests on Windows, because nothing else does.
+
+On Windows, tests that need symlinks skip unless Developer Mode is on. Build
+absolute paths in tests with `testenv.Path`, create links with
+`testenv.Symlink`, and put Windows-only tests in `*_windows_test.go`.
 
 Test layers:
 
@@ -263,9 +287,11 @@ Test layers:
   downloaded-asset executables, including checkout mode with a committed
   stub binary. No network or release is required. Fixtures run a copy of
   `run.sh` outside the checkout, so the real `bin/` never changes the mode.
+  On Windows it drives `run.ps1` instead, with the test binary as the asset.
 - `internal/ui` — Bubble Tea model tests for the tabs: Catalog marks,
   Harnesses matrix, Settings editing, review, reload, and cancellation.
-- `internal/e2e` — builds the binary and drives it through a real PTY (Python
+- `internal/e2e` — on Windows, drives the binary through a pseudo-console.
+  Elsewhere, builds the binary and drives it through a real PTY (Python
   `pty.fork()` when available, otherwise `script(1)`; skips when neither
   exists). Covers tab switching, downloads, linking, the store move, review,
   signals, and terminal restoration. Wait on plain text markers: the raw
@@ -285,8 +311,9 @@ sh build.sh linux-x64                # one release target
 sh build.sh linux-x64 /tmp/loadout
 ```
 
-Release targets are `darwin-arm64`, `darwin-x64`, `linux-arm64`, and
-`linux-x64`. Output defaults to `dist/loadout-<target>`; `dist/` is
+Release targets are `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`,
+and `windows-x64`. Output defaults to `dist/loadout-<target>` (`.exe` for
+Windows); `dist/` is
 gitignored. The script sets `CGO_ENABLED=0` (so Linux binaries are fully
 static and run on glibc and musl), `-trimpath`, and `-ldflags "-s -w"`.
 
@@ -301,6 +328,10 @@ tag/assets.
 its `version=`, verifies SHA-256, caches them under
 `${XDG_CACHE_HOME:-$HOME/.cache}/loadout/v<version>/<target>/`, and runs
 the cached binary with the caller's arguments, cwd, environment, and umask.
+
+`run.ps1` is the same bootstrap for PowerShell 5.1 and later. It caches under
+`%LOCALAPPDATA%\loadout\cache\` and pins its own copy of the version, which the
+release workflow and a test require to match `run.sh`.
 
 Run as a file with `bin/checksums.txt` beside it (`./loadout/run.sh` in a
 checkout), it instead verifies `bin/loadout-<target>` against that file
@@ -321,8 +352,8 @@ the changes since the last tag. Keep it in sync with the steps below.
 Release procedure:
 
 1. Create a `release/vX.Y.Z` branch from an up-to-date `main`.
-2. Update `version=` in `run.sh` to `X.Y.Z` (no `v` prefix). This is the only
-   version source.
+2. Update `version=` in `run.sh` and `$version` in `run.ps1` to `X.Y.Z` (no `v`
+   prefix). Builds are stamped from `run.sh`.
 3. Commit with the established subject:
    `build(release): bump the pinned run.sh version to X.Y.Z`
 4. Open a PR, get it merged into `main`, and make sure CI is green.
@@ -334,9 +365,9 @@ Release procedure:
    ```
 
 6. Wait for the Release workflow to finish and confirm the GitHub release
-   contains all four `loadout-<target>` binaries, their
-   `checksums-<target>.txt` files, and the tagged `run.sh`.
-7. Download the four published `loadout-<target>` binaries and their
+   contains all five `loadout-<target>` binaries (`.exe` for Windows), their
+   `checksums-<target>.txt` files, and the tagged `run.sh` and `run.ps1`.
+7. Download the five published `loadout-<target>` binaries and their
    `checksums-<target>.txt` files from the `vX.Y.Z` GitHub release, verify
    their SHA-256 checksums, replace `bin/` with them and one combined
    `bin/checksums.txt`, and open `chore(loadout): commit vX.Y.Z binaries` from
@@ -346,10 +377,10 @@ Release procedure:
 The `validate` job runs the checks under "Testing" and enforces that the pushed tag is a
 semantic version matching `v` + `run.sh`'s `version=`, strictly newer than the
 latest release, and on `main`; any mismatch fails before building. The `build`
-job cross-compiles all four targets on one Linux runner, stages `run.sh` from
-the tag, verifies each binary's architecture and every per-target SHA-256
+job cross-compiles all five targets on one Linux runner, stages `run.sh` and
+`run.ps1` from the tag, verifies each binary's architecture and every per-target SHA-256
 checksum file, and creates build-provenance attestations. The `publish` job
-re-verifies the downloaded artifacts and that the staged `run.sh` matches the
+re-verifies the downloaded artifacts and that the staged scripts match the
 tag, uploads them to a draft release created with `--generate-notes`, checks
 the remote asset set, and then publishes it. Tags starting with `v0.` are
 published as prereleases automatically; `v1.0.0` and later are normal releases.

@@ -5,11 +5,13 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/johnnymayodev/loadout/loadout/internal/config"
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 	"github.com/johnnymayodev/loadout/loadout/internal/ui"
 )
 
@@ -39,11 +41,11 @@ func settingsState(t *testing.T, flags sourceFlags) *tuiState {
 
 func TestExpandStorePath(t *testing.T) {
 	for in, want := range map[string]string{
-		"~":             "/home/me",
-		"~/store":       "/home/me/store",
-		" /abs/store/ ": "/abs/store",
+		"~":                                     testenv.Path("/home/me"),
+		"~/store":                               testenv.Path("/home/me/store"),
+		" " + testenv.Path("/abs/store/") + " ": testenv.Path("/abs/store"),
 	} {
-		got, err := expandStorePath(in, "/home/me")
+		got, err := expandStorePath(in, testenv.Path("/home/me"))
 		if err != nil || got != want {
 			t.Errorf("expandStorePath(%q) = %q, %v; want %q", in, got, err, want)
 		}
@@ -53,7 +55,7 @@ func TestExpandStorePath(t *testing.T) {
 		"store":    "must be absolute or start with ~/",
 		"~me/path": "must be absolute or start with ~/",
 	} {
-		if _, err := expandStorePath(in, "/home/me"); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := expandStorePath(in, testenv.Path("/home/me")); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("expandStorePath(%q) error = %v, want %q", in, err, want)
 		}
 	}
@@ -163,6 +165,9 @@ func TestSettingsNoteForCheckout(t *testing.T) {
 }
 
 func TestSettingsCopyOffersDetectedHarnesses(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("TestWindowsSettingsSaveSymlinks covers the Windows defaults")
+	}
 	s := settingsState(t, sourceFlags{})
 	ids := func(flow ui.SettingsFlow) string {
 		var ids []string

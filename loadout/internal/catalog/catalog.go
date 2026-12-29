@@ -209,7 +209,13 @@ func (s *Source) Materialize(it Item, dst string) error {
 		}
 		target := dst
 		if name != root {
-			target = filepath.Join(dst, filepath.FromSlash(strings.TrimPrefix(name, root+"/")))
+			rel := filepath.FromSlash(strings.TrimPrefix(name, root+"/"))
+			// A name that is plain on one system can be a device or an
+			// alternate data stream on Windows.
+			if !filepath.IsLocal(rel) {
+				return fmt.Errorf("file name is not allowed on this system: %s", name)
+			}
+			target = filepath.Join(dst, rel)
 		}
 		info, err := d.Info()
 		if err != nil {

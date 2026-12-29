@@ -1,6 +1,6 @@
 ---
 name: release
-description: Release the next version of loadout end to end. Picks the version from the changes since the last tag, bumps run.sh through a release PR, merges it, pushes the tag, and merges the binaries PR. Use when the user says "release the next version", "cut a release", "ship a release", or "release vX.Y.Z".
+description: Release the next version of loadout end to end. Picks the version from the changes since the last tag, bumps run.sh and run.ps1 through a release PR, merges it, pushes the tag, and merges the binaries PR. Use when the user says "release the next version", "cut a release", "ship a release", or "release vX.Y.Z".
 disable-model-invocation: true
 ---
 
@@ -22,7 +22,8 @@ force-push, and don't rewrite history.
   stop and ask; don't stash them or commit them for the user.
 - `gh auth status` must pass.
 - The last release is `git tag --list 'v*' --sort=-v:refname | head -1`. Make
-  sure `version=` in `loadout/run.sh` equals that tag without its `v`. If it
+  sure `version=` in `loadout/run.sh` and `$version` in `loadout/run.ps1` equal
+  that tag without its `v`. If either
   doesn't, an earlier release was left unfinished. Stop and report it.
 - No `release/v*` PR or `chore/loadout-v*-binaries` PR may be open
   (`gh pr list --state open`). If one is, stop and report it.
@@ -72,7 +73,8 @@ From an up-to-date `main`:
 
 ```sh
 git switch -c release/vX.Y.Z
-# set version=X.Y.Z in loadout/run.sh (no v prefix); change nothing else
+# set version=X.Y.Z in loadout/run.sh and $version = 'X.Y.Z' in
+# loadout/run.ps1 (no v prefix); change nothing else
 git commit -am "build(release): bump the pinned run.sh version to X.Y.Z"
 git push -u origin release/vX.Y.Z
 ```
@@ -103,9 +105,9 @@ Find the Release run for the tag
 (`gh run list --workflow release.yml --limit 5`) and wait for it:
 `gh run watch <id> --exit-status`. If it fails, stop and report the failing
 job. Leave the pushed tag and any draft release alone. Then check that
-`gh release view vX.Y.Z --json assets,isDraft` lists the four
-`loadout-<target>` binaries, the four `checksums-<target>.txt` files, and
-`run.sh`, and that `isDraft` is false.
+`gh release view vX.Y.Z --json assets,isDraft` lists the five
+`loadout-<target>` binaries (`.exe` for Windows), the five
+`checksums-<target>.txt` files, `run.sh`, and `run.ps1`, and that `isDraft` is false.
 
 ## 6. Binaries PR
 
@@ -130,10 +132,12 @@ if command -v sha256sum >/dev/null 2>&1; then
 else
   verify() { shasum -a 256 --strict -c "$1"; }
 fi
-for target in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
+for target in darwin-arm64 darwin-x64 linux-arm64 linux-x64 windows-x64; do
   (cd "$tmp" && verify "checksums-$target.txt")
-  cp "$tmp/loadout-$target" loadout/bin/
-  chmod 0755 "loadout/bin/loadout-$target"
+  asset="loadout-$target"
+  case "$target" in windows-*) asset="$asset.exe" ;; esac
+  cp "$tmp/$asset" loadout/bin/
+  chmod 0755 "loadout/bin/$asset"
   cat "$tmp/checksums-$target.txt" >> loadout/bin/checksums.txt
 done
 (cd loadout/bin && verify checksums.txt)

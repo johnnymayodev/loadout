@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
+	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 )
 
 func testContext(t *testing.T) harness.Context {
@@ -19,6 +21,10 @@ func testContext(t *testing.T) harness.Context {
 		}
 		return "", false
 	}, home, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, err = ctx.WithCopy(testenv.LinkModes(harness.IDs(ctx.Harnesses)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,9 +50,7 @@ func symlink(t *testing.T, target, link string) {
 	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Symlink(t, target, link)
 }
 
 func writeFile(t *testing.T, path string) {
@@ -171,6 +175,7 @@ func TestUnlinks(t *testing.T) {
 
 func TestCreateLinks(t *testing.T) {
 	t.Run("creates missing directories and links", func(t *testing.T) {
+		testenv.NeedsSymlinks(t)
 		ctx := testContext(t)
 		writeSource(t, ctx)
 		h := testHarness("opencode", filepath.Join(ctx.Home, ".config", "opencode", "AGENTS.md"))
@@ -195,6 +200,7 @@ func TestCreateLinks(t *testing.T) {
 	})
 
 	t.Run("reports the first directory that was created", func(t *testing.T) {
+		testenv.NeedsSymlinks(t)
 		ctx := testContext(t)
 		writeSource(t, ctx)
 		h := testHarness("deep", filepath.Join(ctx.Home, "deep", "nested", "AGENTS.md"))
@@ -316,6 +322,7 @@ func TestCreateLinks(t *testing.T) {
 	})
 
 	t.Run("later destinations are not attempted after a failure", func(t *testing.T) {
+		testenv.NeedsSymlinks(t)
 		ctx := testContext(t)
 		writeSource(t, ctx)
 		first := testHarness("first", filepath.Join(t.TempDir(), "first", "AGENTS.md"))
@@ -337,6 +344,7 @@ func TestCreateLinks(t *testing.T) {
 	})
 
 	t.Run("destination appearing during creation is refused", func(t *testing.T) {
+		testenv.NeedsSymlinks(t)
 		ctx := testContext(t)
 		dir := t.TempDir()
 		target := filepath.Join(dir, "AGENTS.md")
@@ -388,17 +396,10 @@ func TestRemoveManagedLinks(t *testing.T) {
 	}
 
 	t.Run("stops and reports after a removal failure", func(t *testing.T) {
-		if os.Geteuid() == 0 {
-			t.Skip("running as root; permission checks do not apply")
-		}
 		ctx := testContext(t)
-		dir := filepath.Join(ctx.Home, ".claude")
-		h := testHarness("c", filepath.Join(dir, "CLAUDE.md"))
+		h := testHarness("c", filepath.Join(ctx.Home, ".claude", "CLAUDE.md"))
 		symlink(t, ctx.SourceFile, h.Target)
-		if err := os.Chmod(dir, 0o555); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { os.Chmod(dir, 0o755) })
+		testenv.BlockRemoval(t, h.Target)
 
 		var stdout, stderr bytes.Buffer
 		err := RemoveManagedLinks([]harness.Harness{h}, ctx, &stdout, &stderr)
@@ -563,6 +564,9 @@ func TestLinkNotes(t *testing.T) {
 	t.Run("unreadable codex home returns an error", func(t *testing.T) {
 		if os.Geteuid() == 0 {
 			t.Skip("root bypasses directory permissions")
+		}
+		if runtime.GOOS == "windows" {
+			t.Skip("chmod cannot make a Windows directory unreadable")
 		}
 		ctx := testContext(t)
 		if err := os.MkdirAll(ctx.CodexHome, 0o755); err != nil {

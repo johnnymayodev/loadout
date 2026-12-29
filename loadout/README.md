@@ -3,7 +3,8 @@
 `loadout` is a Go CLI and TUI that downloads global instructions and skills
 from the [Loadout](../README.md) repository into a managed store, then symlinks
 them into the global locations of supported AI coding harnesses. Harnesses
-that cannot read through symlinks get copies instead (see [Copy mode](#copy-mode)).
+that cannot read through symlinks, and every harness on Windows, get copies
+instead (see [Copy mode](#copy-mode)). It runs on macOS, Linux, and Windows.
 
 ```text
 ~/.loadout/                           the store (default path)
@@ -41,6 +42,12 @@ One-shot, no install, no `PATH` changes:
 curl -fsSL https://raw.githubusercontent.com/johnnymayodev/loadout/main/loadout/run.sh | bash
 ```
 
+On Windows, in PowerShell (Git Bash can use the command above):
+
+```powershell
+irm https://raw.githubusercontent.com/johnnymayodev/loadout/main/loadout/run.ps1 | iex
+```
+
 Swap `main` for a tag or commit SHA to pin the script. It downloads the
 release binary for this machine, verifies its checksum, caches it, and reads
 items from the GitHub repository.
@@ -59,6 +66,9 @@ cd loadout
 ```sh
 ./loadout/run.sh
 ```
+
+In PowerShell, run `powershell -ExecutionPolicy Bypass -File loadout\run.ps1`
+instead.
 
 `run.sh` verifies `loadout/bin/loadout-<target>` against
 `loadout/bin/checksums.txt` and refuses to run a modified binary. If the
@@ -91,6 +101,23 @@ curl -fsSL -o ~/.local/bin/loadout \
 chmod +x ~/.local/bin/loadout
 ```
 
+On Windows, in PowerShell:
+
+```powershell
+$tag = 'vX.Y.Z'   # a tag from https://github.com/johnnymayodev/loadout/releases
+```
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.local\bin"
+```
+
+```powershell
+irm "https://github.com/johnnymayodev/loadout/releases/download/$tag/loadout-windows-x64.exe" -OutFile "$HOME\.local\bin\loadout.exe"
+```
+
+The Windows binary is not code-signed, so SmartScreen or antivirus software may
+question it. Verify it first (see [Releases and security](#releases-and-security)).
+
 With Go 1.27.2+, install from source instead:
 
 ```sh
@@ -109,8 +136,9 @@ go build -o ~/.local/bin/loadout ./cmd/loadout
 
 Make sure `~/.local/bin` is on `PATH`, then check `loadout --version`.
 Cross-build any release target with `sh build.sh <target> [outfile]`:
-`darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`. Linux builds are
-static (glibc and musl). No native Windows.
+`darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `windows-x64`. Linux
+builds are static (glibc and musl). Windows on Arm runs the x64 build through
+emulation.
 
 ## Usage
 
@@ -149,7 +177,8 @@ Options for bare `loadout` and `catalog`:
   `loadout` asks whether to manage instructions or skills, and `catalog`
   prints `catalog --list`. Downloading, updating, and deleting items, and
   Settings, are terminal-only.
-- `HOME` must be absolute.
+- `HOME` must be absolute. On Windows, `USERPROFILE` is used when `HOME` is
+  unset or not a Windows path.
 
 ### Tabs
 
@@ -208,7 +237,8 @@ The config file is `${XDG_CONFIG_HOME:-~/.config}/loadout/config.json`
 ```
 
 A missing file means the defaults: the store at `~/.loadout`, the
-repository `johnnymayodev/loadout@main`, and copies only for Antigravity.
+repository `johnnymayodev/loadout@main`, and copies only for Antigravity (for
+every harness on Windows).
 `copy` overrides the default per harness ID; an unknown ID is an error. The
 Settings tab writes this file.
 
@@ -260,6 +290,9 @@ Some harnesses resolve symlinks and refuse paths outside their own
 directories; Antigravity blocks reads under `~/.loadout`. For these,
 loadout writes a real copy of the item instead of a symlink.
 
+- On Windows every harness copies by default, because creating a symlink there
+  needs Developer Mode or an elevated shell. With Developer Mode on, you can
+  switch harnesses to symlinks.
 - Copy mode is set per harness. Antigravity copies by default; change it in
   Settings or with `copy` in `config.json`.
 - A copy is managed only when `.loadout.json` records it. Unrecorded files
@@ -329,7 +362,7 @@ Tests are hermetic; point `HOME` at a temp directory for manual runs.
 
 ## Releases and security
 
-- Releases are tag-driven; bump `version=` in `run.sh` and push the matching
+- Releases are tag-driven; bump the version in `run.sh` and `run.ps1` and push the matching
   `vX.Y.Z` tag. The release workflow then opens a PR that commits the
   binaries to `bin/`.
 - Verify any asset with

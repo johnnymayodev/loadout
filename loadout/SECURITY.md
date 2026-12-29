@@ -24,8 +24,8 @@ Reports are handled on a best-effort basis.
   next to the cached binary, so whoever can replace one can usually replace the
   other.
 - **Artifact attestations bind assets to this repository.** The release
-  workflow attests the four binaries, the four checksum files, and the staged
-  `run.sh`, tying them to the release workflow and the tagged commit. Verify
+  workflow attests the five binaries, the five checksum files, and the staged
+  `run.sh` and `run.ps1`, tying them to the release workflow and the tagged commit. Verify
   with `gh attestation verify <asset> --repo johnnymayodev/loadout`;
   see [Releases and security](README.md#releases-and-security). Releases published before
   attestations were added, and older releases without a `run.sh` asset, have no
@@ -41,7 +41,11 @@ Reports are handled on a best-effort basis.
   `0600`, and rejects symlinked cache entries and group- or world-writable
   managed directories. That protects against other local users, not against a
   compromised account: anything running as you can replace the cached pair.
-- **`main/run.sh` is mutable.** The convenience install command executes
+  `run.ps1` caches under `%LOCALAPPDATA%`, which is private to the user by
+  default, and does not change its permissions.
+- **The Windows binary is not code-signed.** SmartScreen and antivirus software
+  may flag it. Its attestation and checksum are the way to verify it.
+- **`main/run.sh` and `main/run.ps1` are mutable.** The convenience install command executes
   whatever script is on `main` at that moment, before any asset is verified.
   Pinning a tag or commit SHA in the URL is stronger, and verifying the
   attestation of a release-asset `run.sh` before running it is stronger still.
@@ -62,8 +66,8 @@ Reports are handled on a best-effort basis.
 - **Terminal output.** Skill directory names containing control characters are
   rejected at discovery, so they cannot inject escape sequences into the
   plain-text tables, the TUI, or error messages.
-- **Downloads and cache.** Downloads are HTTPS-only (`--proto '=https'` with
-  redirects restricted to `https`), come from this repository's release URLs,
+- **Downloads and cache.** Downloads are HTTPS-only (in `run.sh`,
+  `--proto '=https'` with redirects restricted to `https`), come from this repository's release URLs,
   and are verified against the SHA-256 checksum before the binary is executed.
   A mismatch aborts the run.
 - **Repository tarballs.** The catalog downloads one tarball over HTTPS from
@@ -73,6 +77,6 @@ Reports are handled on a best-effort basis.
   the kept bytes, and each file are size-capped. Items are staged in the store
   and hash-checked before they are renamed into place, and only items listed
   in the store manifest are ever overwritten or deleted.
-- **Platforms.** macOS and Linux on x64 and arm64 are supported; the static
-  Linux binaries also run on musl systems. Native Windows is not supported, and
-  WSL uses the Linux assets.
+- **Platforms.** macOS and Linux on x64 and arm64, and Windows on x64 (Arm
+  through emulation), are supported. The static Linux binaries also run on musl
+  systems, and WSL uses the Linux assets.
