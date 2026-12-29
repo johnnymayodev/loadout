@@ -45,9 +45,22 @@
     return $found[0].Substring(0, 64)
   }
 
+  # Get-FileHash is not available in PowerShell 5.1 started from PowerShell 7,
+  # which passes on a module path that hides it.
+  function Get-Sha256([string]$Path) {
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::OpenRead((Convert-Path -LiteralPath $Path))
+    try {
+      return [System.BitConverter]::ToString($sha256.ComputeHash($stream)) -replace '-'
+    } finally {
+      $stream.Dispose()
+      $sha256.Dispose()
+    }
+  }
+
   function Test-Asset([string]$Path, [string]$Expected) {
     return $Expected -and (Test-Path -LiteralPath $Path -PathType Leaf) -and
-      ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -eq $Expected)
+      ((Get-Sha256 $Path) -eq $Expected)
   }
 
   $executable = $null

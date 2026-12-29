@@ -46,7 +46,30 @@ func installStub(t *testing.T, dir, sums string) string {
 	return exe
 }
 
-// runScript copies run.ps1 into dir and runs it there.
+// powerShell7Modules returns a module directory whose Utility module hides the
+// built-in one from Windows PowerShell 5.1, as PowerShell 7's does when it
+// starts 5.1 and passes on its PSModulePath.
+func powerShell7Modules(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, "Microsoft.PowerShell.Utility")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `@{
+  ModuleVersion = '7.0.0.0'
+  CompatiblePSEditions = @('Core')
+  PowerShellVersion = '3.0'
+  CmdletsToExport = @('Get-FileHash')
+  NestedModules = @('Microsoft.PowerShell.Commands.Utility.dll')
+}`
+	if err := os.WriteFile(filepath.Join(dir, "Microsoft.PowerShell.Utility.psd1"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// runScript copies run.ps1 into dir and runs it there, as if from PowerShell 7.
 func runScript(t *testing.T, dir, localAppData string, args ...string) (int, string) {
 	t.Helper()
 	script, err := os.ReadFile(filepath.Join("..", "..", "run.ps1"))
@@ -58,7 +81,7 @@ func runScript(t *testing.T, dir, localAppData string, args ...string) (int, str
 		t.Fatal(err)
 	}
 	cmd := exec.Command("powershell.exe", append([]string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path}, args...)...)
-	cmd.Env = append(os.Environ(), "LOADOUT_STUB=1", "LOCALAPPDATA="+localAppData)
+	cmd.Env = append(os.Environ(), "LOADOUT_STUB=1", "LOCALAPPDATA="+localAppData, "PSModulePath="+powerShell7Modules(t))
 	output, err := cmd.CombinedOutput()
 	if cmd.ProcessState == nil {
 		t.Fatal(err)
