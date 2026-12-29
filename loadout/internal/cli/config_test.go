@@ -244,7 +244,12 @@ func TestCopyOverrideFromConfig(t *testing.T) {
 	path := config.Path(filepath.Join(home, ".config"))
 
 	// By default Antigravity copies, so its symlink would be out of sync.
-	if err := config.Save(path, config.Config{Copy: map[string]bool{"antigravity": false}}); err != nil {
+	modes := linkModes(home)
+	if modes == nil {
+		modes = map[string]bool{}
+	}
+	modes["antigravity"] = false
+	if err := config.Save(path, config.Config{Copy: modes}); err != nil {
 		t.Fatal(err)
 	}
 	code, stdout, stderr := runList(t, home, "sync")

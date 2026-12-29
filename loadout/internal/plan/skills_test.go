@@ -413,20 +413,13 @@ func TestApplySkillsCreatesBeforeRemoving(t *testing.T) {
 }
 
 func TestRemoveManagedSkillLinksStopsOnFailure(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("running as root; permission checks do not apply")
-	}
 	root := t.TempDir()
 	makeSkillDir(t, root, "alpha")
 	ctx := testContext(t)
-	dir := filepath.Join(ctx.Home, ".claude", "skills")
-	h := skillTestHarness("claude", dir)
+	h := skillTestHarness("claude", filepath.Join(ctx.Home, ".claude", "skills"))
 	cell := skillCell(t, "alpha", h, root)
 	symlink(t, cell.Source, cell.Target)
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	testenv.BlockRemoval(t, cell.Target)
 
 	var stdout, stderr bytes.Buffer
 	err := RemoveManagedSkillLinks([]SkillCell{cell}, ctx, &stdout, &stderr)

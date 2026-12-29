@@ -149,7 +149,12 @@ func TestGoldenScenarios(t *testing.T) {
 			if want := readGoldenExit(t, sc.name, code); code != want {
 				t.Errorf("exit code = %d, want %d\nstderr:\n%s", code, want, stderr.String())
 			}
-			assertGolden(t, sc.name+".stdout", stdout.String(), home)
+			out := stdout.String()
+			if sc.links && runtime.GOOS == "windows" {
+				// scenarioEnv already created ~/.config for the config file.
+				out = strings.Replace(out, "created directory ~/.config/opencode\n", "created directory ~/.config\n", 1)
+			}
+			assertGolden(t, sc.name+".stdout", out, home)
 			assertGolden(t, sc.name+".stderr", stderr.String(), home)
 		})
 	}
@@ -160,10 +165,9 @@ func TestGoldenScenarios(t *testing.T) {
 // Windows it also configures the harnesses to use symlinks like the reference,
 // unless the test wrote a config of its own.
 func scenarioEnv(home string) map[string]string {
-	if ctx, err := harness.BuildContext(lookupEnv(map[string]string{"HOME": home}), home, ""); err == nil {
-		path := config.Path(filepath.Join(home, ".config"))
-		modes := testenv.LinkModes(harness.IDs(ctx.Harnesses))
-		if _, err := os.Stat(path); os.IsNotExist(err) && modes != nil {
+	path := config.Path(filepath.Join(home, ".config"))
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		if modes := linkModes(home); modes != nil {
 			if err := config.Save(path, config.Config{Copy: modes}); err != nil {
 				panic(err)
 			}
@@ -179,6 +183,15 @@ func scenarioEnv(home string) map[string]string {
 		"PI_PROFILE":          "",
 		"PI_CODING_AGENT_DIR": filepath.Join(home, ".omp", "agent"),
 	}
+}
+
+// linkModes returns testenv.LinkModes for every harness.
+func linkModes(home string) map[string]bool {
+	ctx, err := harness.BuildContext(lookupEnv(map[string]string{"HOME": home}), home, "")
+	if err != nil {
+		panic(err)
+	}
+	return testenv.LinkModes(harness.IDs(ctx.Harnesses))
 }
 
 func lookupEnv(env map[string]string) harness.LookupEnv {

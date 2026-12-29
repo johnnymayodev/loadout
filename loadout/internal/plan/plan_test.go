@@ -396,17 +396,10 @@ func TestRemoveManagedLinks(t *testing.T) {
 	}
 
 	t.Run("stops and reports after a removal failure", func(t *testing.T) {
-		if os.Geteuid() == 0 {
-			t.Skip("running as root; permission checks do not apply")
-		}
 		ctx := testContext(t)
-		dir := filepath.Join(ctx.Home, ".claude")
-		h := testHarness("c", filepath.Join(dir, "CLAUDE.md"))
+		h := testHarness("c", filepath.Join(ctx.Home, ".claude", "CLAUDE.md"))
 		symlink(t, ctx.SourceFile, h.Target)
-		if err := os.Chmod(dir, 0o555); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { os.Chmod(dir, 0o755) })
+		testenv.BlockRemoval(t, h.Target)
 
 		var stdout, stderr bytes.Buffer
 		err := RemoveManagedLinks([]harness.Harness{h}, ctx, &stdout, &stderr)
