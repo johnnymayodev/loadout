@@ -10,6 +10,10 @@ usage:
   loadout skills --list [--all]    print the installed skills matrix
   loadout skills link <skill>      preview and confirm linking one skill
   loadout skills unlink <skill>    preview and confirm unlinking one skill
+  loadout settings --list          print how the Claude Code settings differ from the store's
+  loadout settings link            preview and confirm adding the settings to ~/.claude/settings.json
+  loadout settings link --replace  same, also replacing values that differ
+  loadout settings unlink          preview and confirm removing the settings loadout added
   loadout catalog                  same as loadout (non-terminal: catalog --list)
   loadout catalog --list           print every item in the source and its store state
   loadout --version                print the version

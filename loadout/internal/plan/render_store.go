@@ -32,6 +32,7 @@ func RenderStorePlan(p StorePlan, ctx harness.Context) string {
 			for _, copy := range c.Copies {
 				lines = append(lines, "      re-copy into "+display(copy.Target))
 			}
+			lines = appendItemSettings(lines, c, ctx)
 		}
 	}
 	if len(p.Delete) > 0 {
@@ -48,6 +49,7 @@ func RenderStorePlan(p StorePlan, ctx harness.Context) string {
 			for _, target := range c.Untouched {
 				lines = append(lines, "      leave untouched (not a managed symlink): "+display(target))
 			}
+			lines = appendItemSettings(lines, c, ctx)
 		}
 	}
 
@@ -78,6 +80,17 @@ func RenderStorePlan(p StorePlan, ctx harness.Context) string {
 	}
 	lines = append(lines, "  Only items recorded in the store manifest are overwritten or deleted.")
 	return joinLines(lines)
+}
+
+// appendItemSettings lists what happens to each harness settings file when
+// the settings item is updated or deleted.
+func appendItemSettings(lines []string, c StoreChange, ctx harness.Context) []string {
+	for _, p := range c.Settings {
+		for _, line := range settingsLines(p, ctx) {
+			lines = append(lines, "      "+line)
+		}
+	}
+	return lines
 }
 
 // RenderMovePlan renders a store path change. configPath is where the new

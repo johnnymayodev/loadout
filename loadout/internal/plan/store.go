@@ -13,6 +13,7 @@ import (
 
 	"github.com/johnnymayodev/loadout/loadout/internal/catalog"
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
+	"github.com/johnnymayodev/loadout/loadout/internal/settings"
 	"github.com/johnnymayodev/loadout/loadout/internal/store"
 )
 
@@ -33,6 +34,9 @@ type StoreChange struct {
 	// Untouched are same-named harness destinations that are not managed
 	// links into the item; a delete reports and keeps them.
 	Untouched []string
+	// Settings are the merges that follow an update of the settings file, or
+	// the cleanups that come before its deletion.
+	Settings []SettingsPlan
 }
 
 // StorePlan is the reviewed set of store changes from the Catalog tab.
@@ -146,6 +150,15 @@ func Store(ctx harness.Context, src *catalog.Source, req StoreRequest) (StorePla
 			return p, err
 		}
 		change.Item = it
+		if id == store.SettingsID {
+			want, err := src.Settings()
+			if err != nil {
+				return p, err
+			}
+			if err := planItemSettings(ctx, Ledger{dir: ctx.Store, m: &manifest}, want, &change); err != nil {
+				return p, err
+			}
+		}
 		for _, c := range manifest.CopiesOf(id) {
 			change.Copies = append(change.Copies, linkTarget{Source: change.Path, Target: c.Target, Directory: id != store.InstructionsID, Copy: true})
 		}
@@ -168,6 +181,11 @@ func Store(ctx harness.Context, src *catalog.Source, req StoreRequest) (StorePla
 		if err := planDeleteLinks(ctx, Ledger{dir: ctx.Store, m: &manifest}, &change); err != nil {
 			return p, err
 		}
+		if id == store.SettingsID {
+			if err := planItemSettings(ctx, Ledger{dir: ctx.Store, m: &manifest}, nil, &change); err != nil {
+				return p, err
+			}
+		}
 		p.Delete = append(p.Delete, change)
 	}
 
@@ -187,10 +205,31 @@ func installedChange(storeDir string, entry store.Entry) (StoreChange, error) {
 	return StoreChange{ID: entry.ID, Path: path, LocalEdits: edited}, nil
 }
 
+// planItemSettings plans the merge of want into every settings file the item
+// is linked into, or the cleanup of those files when want is nil.
+func planItemSettings(ctx harness.Context, ledger Ledger, want []settings.Value, change *StoreChange) error {
+	for _, h := range harness.WithSettings(ctx.Harnesses) {
+		if _, linked := ledger.m.FindMerge(h.Settings); !linked {
+			continue
+		}
+		p, err := planSettings(ledger, h, want, false)
+		if err != nil {
+			return err
+		}
+		if !p.Empty() {
+			change.Settings = append(change.Settings, p)
+		}
+	}
+	return nil
+}
+
 // planDeleteLinks finds every harness destination that links to the item or
 // holds a recorded copy of it.
 func planDeleteLinks(ctx harness.Context, ledger Ledger, change *StoreChange) error {
 	var targets []string
+	if change.ID == store.SettingsID {
+		return nil // merged, never linked
+	}
 	directory := change.ID != store.InstructionsID
 	for _, h := range ctx.Harnesses {
 		switch {
@@ -335,13 +374,22 @@ func applyUpdate(p StorePlan, c StoreChange, m *store.Manifest, ctx harness.Cont
 			fmt.Fprintf(stderr, "could not re-copy %s: %v; run `loadout sync` to retry.\n", harness.DisplayPath(item.Target, ctx.Home), err)
 		}
 	}
+	for _, merge := range c.Settings {
+		if _, err := applySettings(merge, ledger, ctx, stdout); err != nil {
+			fmt.Fprintf(stderr, "could not merge the settings: %v; run `loadout sync` to retry.\n", err)
+		}
+	}
 	return nil
 }
 
 func applyDelete(p StorePlan, c StoreChange, m *store.Manifest, ctx harness.Context, stdout, stderr io.Writer) error {
 	ledger := Ledger{dir: p.Store, m: m}
 	var removed []linkTarget
+	var undos []func() error
 	relink := func(cause error) error {
+		for _, undo := range undos {
+			cause = errors.Join(cause, undo())
+		}
 		if len(removed) == 0 {
 			return cause
 		}
@@ -359,6 +407,13 @@ func applyDelete(p StorePlan, c StoreChange, m *store.Manifest, ctx harness.Cont
 		if status.State == harness.Managed {
 			removed = append(removed, link)
 		}
+	}
+	for _, cleanup := range c.Settings {
+		undo, err := applySettings(cleanup, ledger, ctx, stdout)
+		if err != nil {
+			return relink(err)
+		}
+		undos = append(undos, undo)
 	}
 	for _, target := range c.Untouched {
 		fmt.Fprintf(stdout, "left untouched (not a managed symlink): %s\n", harness.DisplayPath(target, ctx.Home))

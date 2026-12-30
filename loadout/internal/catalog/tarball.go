@@ -21,7 +21,7 @@ const CodeloadURL = "https://codeload.github.com"
 
 // Limits on a downloaded tarball. The archive covers the whole repository, so
 // the stream limit leaves room for committed release binaries; only the
-// instructions file and skills are kept. Tests lower them.
+// instructions file, settings file, and skills are kept. Tests lower them.
 var (
 	maxArchiveBytes int64 = 256 << 20
 	maxKeptBytes    int64 = 128 << 20
@@ -62,7 +62,8 @@ func validRepoPart(s string) bool {
 }
 
 // FetchTarball downloads repo's tarball from baseURL (normally CodeloadURL)
-// with one GET and keeps the instructions file and skills in memory.
+// with one GET and keeps the instructions file, settings file, and skills in
+// memory.
 func FetchTarball(ctx context.Context, client *http.Client, baseURL string, repo Repo) (*Source, error) {
 	url := strings.TrimSuffix(baseURL, "/") + "/" + repo.Owner + "/" + repo.Name + "/tar.gz/" + repo.Ref
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -177,5 +178,5 @@ func entryName(raw string, prefix *string) (string, error) {
 
 // keep reports whether a stripped entry name belongs to the catalog.
 func keep(name string) bool {
-	return name == harness.SourceFileName || name == skillsDir || strings.HasPrefix(name, skillsDir+"/")
+	return name == harness.SourceFileName || name == harness.SettingsFileName || name == skillsDir || strings.HasPrefix(name, skillsDir+"/")
 }

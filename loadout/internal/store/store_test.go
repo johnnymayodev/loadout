@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/johnnymayodev/loadout/loadout/internal/settings"
 	"github.com/johnnymayodev/loadout/loadout/internal/testenv"
 )
 
@@ -97,6 +99,38 @@ func TestManifestCopies(t *testing.T) {
 	}
 	if next := got.WithoutCopy(testenv.Path("/h/.gemini/AGENTS.md")); len(next.Copies) != 1 {
 		t.Errorf("WithoutCopy = %+v", next.Copies)
+	}
+}
+
+func TestManifestMerges(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "settings.json")
+	value := settings.Value{Path: []string{"attribution", "pr"}, Value: json.RawMessage(`""`)}
+	m := Manifest{Items: []Entry{{ID: SettingsID, Source: "s", Hash: "h"}}}.WithMerge(Merge{Target: target, Values: []settings.Value{value}})
+	// Changes to other records must not drop it.
+	m = m.WithCopy(Copy{Target: filepath.Join(dir, "c"), ID: InstructionsID, Hash: "h"}).WithoutCopy(filepath.Join(dir, "c")).WithoutItem(SettingsID)
+	if err := SaveManifest(dir, m); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, ok := got.FindMerge(target); !ok || !settings.SameValues(r.Values, []settings.Value{value}) {
+		t.Errorf("FindMerge = %+v, %v", r, ok)
+	}
+	if left := got.WithoutMerge(target); len(left.Merges) != 0 {
+		t.Errorf("WithoutMerge left %+v", left.Merges)
+	}
+
+	for _, body := range []string{
+		`{"items": [], "merges": [{"target": "relative", "values": []}]}`,
+		`{"items": [], "merges": [{"target": ` + strconv.Quote(target) + `, "values": [{"path": [], "value": 1}]}]}`,
+	} {
+		writeFile(t, filepath.Join(dir, ManifestName), body, 0o644)
+		if _, err := LoadManifest(dir); err == nil {
+			t.Errorf("LoadManifest accepted %s", body)
+		}
 	}
 }
 

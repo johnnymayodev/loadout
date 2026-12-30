@@ -6,6 +6,7 @@ the tool that links them into every harness.
 | Path                                       | What it is                                                                  |
 | ------------------------------------------ | --------------------------------------------------------------------------- |
 | [`AGENTS.global.md`](AGENTS.global.md)     | My global instructions for every agent and harness                          |
+| [`settings/claude.json`](settings/claude.json) | Claude Code settings that `loadout` adds to `~/.claude/settings.json` |
 | [`skills/`](skills)                        | Skills grouped by purpose (`planning`, `development`, `shipping`, ...), plus my own in `personal`, one `<group>/<name>/SKILL.md` each |
 | [`loadout/`](loadout)                      | Go CLI/TUI that downloads the instructions and skills and symlinks them into each harness |
 | [`AGENTS.md`](AGENTS.md)                   | Instructions for agents working on this repository                         |
@@ -30,11 +31,12 @@ On Windows, run it in PowerShell:
 irm https://raw.githubusercontent.com/johnnymayodev/loadout/main/loadout/run.ps1 | iex
 ```
 
-It opens on the **Catalog** tab, which lists `AGENTS.global.md` and every
-skill in this repository. Turn items on to download them into your store
-(`~/.loadout`), then turn them on per harness in the **Harnesses** tab.
-The Catalog marks items with newer content in the repository; update them
-there. The **Settings** tab changes the store path or reads from a fork.
+It opens on the **Catalog** tab, which lists `AGENTS.global.md`,
+`settings/claude.json`, and every skill in this repository. Turn items on to
+download them into your store (`~/.loadout`), then turn them on per harness in
+the **Harnesses** tab. The Catalog marks items with newer content in the
+repository; update them there. The **Settings** tab changes the store path or
+reads from a fork.
 
 Or work from a clone. Keep it anywhere except the store path:
 
@@ -66,6 +68,8 @@ commands, the config file, and supported harnesses.
   reads global instructions (for example `~/.claude/CLAUDE.md` or
   `~/.codex/AGENTS.md`). To use the defaults in one project, append the file to
   that project's `AGENTS.md`.
+- **Claude Code settings:** add the keys in `settings/claude.json` to your
+  `~/.claude/settings.json`.
 - **Skills:** copy any `skills/<group>/<name>` directory into your harness's skills
   directory.
 

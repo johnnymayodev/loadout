@@ -1,5 +1,5 @@
-// Package catalog lists the instructions file and skills a source repository
-// offers and copies them out. A source is either a local checkout or a GitHub
+// Package catalog lists the instructions file, settings file, and skills a
+// source repository offers and copies them out. A source is either a local checkout or a GitHub
 // tarball held in memory; both are read through fs.FS so they give identical
 // catalogs for the same tree.
 package catalog
@@ -16,16 +16,20 @@ import (
 	"strings"
 
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
+	"github.com/johnnymayodev/loadout/loadout/internal/settings"
 	"github.com/johnnymayodev/loadout/loadout/internal/skill"
 	"github.com/johnnymayodev/loadout/loadout/internal/store"
 )
 
-// Kind says whether an item is the instructions file or a skill.
+// Kind says whether an item is the instructions file, the settings file, or a
+// skill.
 type Kind string
 
 const (
 	// Instructions is the global instructions file.
 	Instructions Kind = "instructions"
+	// Settings is the Claude Code settings file.
+	Settings Kind = "settings"
 	// Skill is one skill directory.
 	Skill Kind = "skill"
 )
@@ -35,10 +39,11 @@ const skillsDir = "skills"
 
 // Item is one installable entry in a source.
 type Item struct {
-	// ID is store.InstructionsID or "skills/<group>/<name>".
+	// ID is store.InstructionsID, store.SettingsID, or
+	// "skills/<group>/<name>".
 	ID    string
 	Kind  Kind
-	Group string // empty for the instructions file
+	Group string // empty for the instructions and settings files
 	Name  string
 	// Hash is the item's content hash (store.HashFS).
 	Hash string
@@ -72,8 +77,8 @@ func LocalSource(root string) (*Source, error) {
 	return &Source{fsys: os.DirFS(abs), Label: "local:" + abs}, nil
 }
 
-// Catalog lists the source's items: the instructions file first, then skills
-// grouped by folder A-Z with the other group last. Skill names must be unique
+// Catalog lists the source's items: the instructions file first, then the
+// settings file, then skills grouped by folder A-Z with the other group last. Skill names must be unique
 // across groups because harness skill directories are flat, so every copy of
 // a duplicated name is unavailable.
 func (s *Source) Catalog() ([]Item, error) {
@@ -81,6 +86,18 @@ func (s *Source) Catalog() ([]Item, error) {
 
 	if info, err := fs.Stat(s.fsys, harness.SourceFileName); err == nil && info.Mode().IsRegular() {
 		items = append(items, s.item(store.InstructionsID, Instructions, "", harness.SourceFileName, harness.SourceFileName))
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+
+	if info, err := fs.Stat(s.fsys, harness.SettingsFileName); err == nil && info.Mode().IsRegular() {
+		it := s.item(store.SettingsID, Settings, "", harness.SettingsFileName, harness.SettingsFileName)
+		if it.Unavailable == "" {
+			if _, err := s.Settings(); err != nil {
+				it.Unavailable = err.Error()
+			}
+		}
+		items = append(items, it)
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -120,14 +137,26 @@ func (s *Source) Catalog() ([]Item, error) {
 	return items, nil
 }
 
+// Settings returns the values in the source's settings file.
+func (s *Source) Settings() ([]settings.Value, error) {
+	data, err := fs.ReadFile(s.fsys, harness.SettingsFileName)
+	if err != nil {
+		return nil, err
+	}
+	return settings.Parse(data)
+}
+
+// kindOrder is the order SortItems lists kinds in.
+var kindOrder = map[Kind]int{Instructions: 0, Settings: 1, Skill: 2}
+
 // SortItems orders items the way catalogs list them: the instructions file
-// first, then skills by group A-Z with the catch-all other group last, then
+// first, then the settings file, then skills by group A-Z with the catch-all other group last, then
 // by name.
 func SortItems(items []Item) {
 	sort.SliceStable(items, func(i, j int) bool {
 		a, b := items[i], items[j]
 		if a.Kind != b.Kind {
-			return a.Kind == Instructions
+			return kindOrder[a.Kind] < kindOrder[b.Kind]
 		}
 		if a.Group != b.Group {
 			if a.Group == "other" || b.Group == "other" {
@@ -147,6 +176,9 @@ func ItemFromID(id string) (Item, bool) {
 	}
 	if id == store.InstructionsID {
 		return Item{ID: id, Kind: Instructions, Name: harness.SourceFileName}, true
+	}
+	if id == store.SettingsID {
+		return Item{ID: id, Kind: Settings, Name: harness.SettingsFileName}, true
 	}
 	parts := strings.Split(id, "/")
 	return Item{ID: id, Kind: Skill, Group: parts[1], Name: parts[2]}, true
@@ -193,7 +225,8 @@ func readDirIfExists(fsys fs.FS, name string) ([]fs.DirEntry, error) {
 }
 
 // Materialize copies the item to dst on disk, which must not exist yet. The
-// instructions file becomes the file dst; a skill becomes the directory dst.
+// instructions or settings file becomes the file dst; a skill becomes the
+// directory dst.
 // Files are created with the process umask and keep their executable bit.
 func (s *Source) Materialize(it Item, dst string) error {
 	if it.Unavailable != "" {

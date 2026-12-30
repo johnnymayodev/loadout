@@ -470,3 +470,34 @@ func TestMatrixUsesWindowHeight(t *testing.T) {
 		t.Fatalf("height = %d, want 20", m.height)
 	}
 }
+
+func TestSettingsStateDescribesTheMerge(t *testing.T) {
+	for want, tc := range map[string]struct {
+		cell     MatrixCell
+		selected bool
+	}{
+		"not merged": {MatrixCell{State: harness.Absent}, false},
+		"will be merged (1 conflict(s) left alone)": {MatrixCell{State: harness.Absent, Conflicts: 1}, true},
+		"merged":                      {MatrixCell{State: harness.Managed}, true},
+		"out of sync; will be merged": {MatrixCell{State: harness.Managed, Stale: true}, true},
+		"will be removed":             {MatrixCell{State: harness.Managed}, false},
+		"not valid JSON":              {MatrixCell{State: harness.Path, Problem: "not valid JSON"}, false},
+	} {
+		if got := settingsState(tc.cell, tc.selected); got != want {
+			t.Errorf("settingsState(%+v, %v) = %q, want %q", tc.cell, tc.selected, got, want)
+		}
+	}
+}
+
+func TestSettingsEntryIsNotASkill(t *testing.T) {
+	m := newTabs(TabsFlow{Catalog: CatalogFlow{Source: testSource(t)}, Entries: []CatalogEntry{
+		{ID: SettingsRow, Name: SettingsRow, Group: "settings"},
+	}})
+	if len(m.enabledSkills()) != 0 || len(m.allSkills()) != 0 {
+		t.Error("the settings file counts as a skill")
+	}
+	m.toggle(m.entries[0])
+	if m.marks[SettingsRow] != markInstall || len(m.enabledSkills()) != 0 {
+		t.Errorf("marks after toggling = %v", m.marks)
+	}
+}

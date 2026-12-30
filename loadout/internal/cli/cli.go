@@ -35,6 +35,10 @@ const usage = `usage:
   loadout skills --list [--all]    print the installed skills matrix
   loadout skills link <skill>      preview and confirm linking one skill
   loadout skills unlink <skill>    preview and confirm unlinking one skill
+  loadout settings --list          print how the Claude Code settings differ from the store's
+  loadout settings link            preview and confirm adding the settings to ~/.claude/settings.json
+  loadout settings link --replace  same, also replacing values that differ
+  loadout settings unlink          preview and confirm removing the settings loadout added
   loadout catalog                  same as loadout (non-terminal: catalog --list)
   loadout catalog --list           print every item in the source and its store state
   loadout --version                print the version
@@ -192,6 +196,17 @@ func RunWith(args []string, opts Options) int {
 			return 0
 		}
 		runErr = skillsFlowDispatch(ctx, prompt, inv, opts, cfg)
+	case args[0] == "settings":
+		mode, ok := parseSettingsInvocation(args[1:])
+		if !ok {
+			fmt.Fprintln(opts.Stderr, usage)
+			return 2
+		}
+		if mode == settingsModeHelp {
+			fmt.Fprintln(opts.Stdout, usage)
+			return 0
+		}
+		runErr = settingsCommand(ctx, prompt, mode)
 	default:
 		fmt.Fprintln(opts.Stderr, usage)
 		return 2
@@ -430,6 +445,9 @@ func harnessesFlow(ctx harness.Context, showAll bool) ui.WizardFlow {
 		if err == nil {
 			var matrix ui.SkillsMatrix
 			matrix, err = buildSkillsMatrix(ctx, installed.Instructions, installed.Skills, visible)
+			if err == nil && installed.Settings {
+				err = addSettingsRow(ctx, &matrix)
+			}
 			flow.Matrix = &matrix
 			flow.Review = matrixReview(matrix, ctx)
 		}
@@ -567,18 +585,28 @@ func unlinkFlow(ctx harness.Context, p ui.Prompter) error {
 
 // syncFlow syncs every stale managed destination without prompting: it only
 // replaces managed symlinks and recorded copies, with the store as the source
-// of truth.
+// of truth, and merges missing or outdated settings where they are linked. A
+// settings file that cannot be merged into does not stop the rest.
 func syncFlow(ctx harness.Context, p ui.Prompter) error {
 	syncPlan, err := plan.Sync(ctx)
 	if err != nil {
 		return err
 	}
+	settingsPlans, settingsErr := plan.SettingsSync(ctx)
 	fmt.Fprintln(p.Out, plan.RenderSyncPlan(syncPlan, ctx))
-	if syncPlan.Empty() {
-		fmt.Fprintln(p.Out, "No changes made.")
-		return nil
+	for _, settingsPlan := range settingsPlans {
+		fmt.Fprintln(p.Out, plan.RenderSettingsPlan(settingsPlan, ctx))
 	}
-	return plan.ApplySync(syncPlan, ctx, p.Out, p.Err)
+	if syncPlan.Empty() && len(settingsPlans) == 0 {
+		fmt.Fprintln(p.Out, "No changes made.")
+		return settingsErr
+	}
+	if !syncPlan.Empty() {
+		if err := plan.ApplySync(syncPlan, ctx, p.Out, p.Err); err != nil {
+			return errors.Join(err, settingsErr)
+		}
+	}
+	return errors.Join(settingsErr, applySettingsPlans(settingsPlans, ctx, p.Out))
 }
 
 // createPrompts returns the confirmation question and acknowledgement for
@@ -614,8 +642,8 @@ func harnessCopies(h harness.Harness) bool { return h.Copy }
 func cellCopies(c plan.SkillCell) bool { return c.Copy }
 
 // matrixReview builds the review for a Harnesses tab selection: the
-// instructions row becomes an instructions plan and the skill rows a skills
-// plan, applied in that order. The plans the review shows are exactly the
+// instructions row becomes an instructions plan, the skill rows a skills
+// plan, and the settings row a settings plan, applied in that order. The plans the review shows are exactly the
 // plans that run.
 func matrixReview(matrix ui.SkillsMatrix, ctx harness.Context) func(map[string]bool) (ui.Review, bool, error) {
 	return func(selected map[string]bool) (ui.Review, bool, error) {
@@ -640,7 +668,11 @@ func matrixReview(matrix ui.SkillsMatrix, ctx harness.Context) func(map[string]b
 		}
 		instructionsChange := len(reconcilePlan.ToCreate) > 0 || len(reconcilePlan.ToSync) > 0 || len(reconcilePlan.ToRemove) > 0
 		skillsChange := len(skillsPlan.ToCreate) > 0 || len(skillsPlan.ToSync) > 0 || len(skillsPlan.ToRemove) > 0
-		if !instructionsChange && !skillsChange {
+		settingsPlans, err := matrixSettingsPlans(matrix, selected, ctx)
+		if err != nil {
+			return ui.Review{}, false, err
+		}
+		if !instructionsChange && !skillsChange && len(settingsPlans) == 0 {
 			return ui.Review{}, false, nil
 		}
 		notes, err := plan.LinkNotes(chosen, ctx)
@@ -655,6 +687,9 @@ func matrixReview(matrix ui.SkillsMatrix, ctx harness.Context) func(map[string]b
 		if skillsChange {
 			sections = append(sections, retitle(plan.RenderSkillsReconcilePlan(skillsPlan, ctx), "Skills plan:"))
 		}
+		for _, p := range settingsPlans {
+			sections = append(sections, plan.RenderSettingsPlan(p, ctx))
+		}
 		return ui.Review{
 			Text: strings.Join(sections, "\n\n"),
 			Apply: func(stdout, stderr io.Writer) error {
@@ -667,6 +702,9 @@ func matrixReview(matrix ui.SkillsMatrix, ctx harness.Context) func(map[string]b
 					if err := plan.ApplySkills(skillsPlan, ctx, stdout, stderr); err != nil {
 						return err
 					}
+				}
+				if err := applySettingsPlans(settingsPlans, ctx, stdout); err != nil {
+					return err
 				}
 				printLinkNotes(notes, stderr)
 				return nil
@@ -1017,7 +1055,7 @@ func managedSkillSelection(matrix ui.SkillsMatrix) map[string]bool {
 func matrixPlanCells(matrix ui.SkillsMatrix) []plan.SkillCell {
 	cells := make([]plan.SkillCell, 0, len(matrix.Cells))
 	for _, skillName := range matrix.Skills {
-		if skillName == ui.InstructionsRow {
+		if !ui.IsSkillRow(skillName) {
 			continue
 		}
 		for _, h := range matrix.Harnesses {

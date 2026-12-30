@@ -273,7 +273,7 @@ func TestLocalCatalogOfThisRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := mustCatalog(t, src)
-	if len(items) < 2 || items[0].ID != "instructions" || items[1].Kind != Skill {
+	if len(items) < 3 || items[0].ID != "instructions" || items[1].ID != "settings/claude.json" || items[2].Kind != Skill {
 		t.Fatalf("catalog of the repository = %+v", items)
 	}
 	names := make(map[string]bool)
@@ -316,6 +316,41 @@ func TestTarballMatchesLocal(t *testing.T) {
 	}
 	if _, err := fs.Stat(remote.fsys, "README.md"); err == nil {
 		t.Error("tarball kept a file outside the catalog")
+	}
+}
+
+func TestSettingsItem(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "settings", "claude.json"), `{"attribution": {"pr": ""}}`, 0o644)
+	writeFile(t, filepath.Join(root, "settings", "other.json"), `{}`, 0o644)
+	local, err := LocalSource(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote, err := fetch(t, tarballOf(t, root, "c0ffee"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, src := range map[string]*Source{"local": local, "tarball": remote} {
+		items := mustCatalog(t, src)
+		if len(items) != 1 || items[0].Kind != Settings || items[0].Unavailable != "" {
+			t.Fatalf("%s: catalog = %+v, want the settings file", name, items)
+		}
+		if it, ok := ItemFromID(items[0].ID); !ok || it.Kind != Settings || it.Name != items[0].Name {
+			t.Errorf("%s: ItemFromID = %+v, %v", name, it, ok)
+		}
+		dst := filepath.Join(t.TempDir(), "out.json")
+		if err := src.Materialize(items[0], dst); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(dst); string(got) != `{"attribution": {"pr": ""}}` {
+			t.Errorf("%s: materialized %s", name, got)
+		}
+	}
+
+	writeFile(t, filepath.Join(root, "settings", "claude.json"), `[]`, 0o644)
+	if items := mustCatalog(t, local); items[0].Unavailable == "" {
+		t.Error("settings that are not an object are available")
 	}
 }
 

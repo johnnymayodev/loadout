@@ -17,6 +17,7 @@ store mirrors the top-level layout, which is why the layout matters:
 AGENTS.md                        this file: how to work in this repository
 README.md                        human overview, setup, and credits
 AGENTS.global.md                 the global instructions (content, not instructions for you)
+settings/claude.json             Claude Code settings loadout merges into ~/.claude/settings.json
 skills/<group>/<name>/SKILL.md   skills grouped by folder (planning, development, shipping, ...)
 loadout/                         Go CLI/TUI that downloads the items and symlinks them into harnesses
 loadout/bin/                     release binaries and checksums.txt, copied from the published release
@@ -42,6 +43,14 @@ already loaded it globally.
   and its docs in the same change.
 - Keep edits to it small and in the existing voice. Each rule should stand on
   its own, because many agents and harnesses read it.
+
+## Claude Code settings
+
+`settings/claude.json` holds the settings `loadout` merges into a user's
+`~/.claude/settings.json`. Add a setting by editing this file; `loadout` needs
+no change. Include only settings every user of the repository should get, and
+never secrets. `loadout` reads it from exactly this path
+(`harness.SettingsFileName`).
 
 ## Skills
 
