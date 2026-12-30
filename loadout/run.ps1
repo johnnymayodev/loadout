@@ -22,7 +22,7 @@
   $ProgressPreference = 'SilentlyContinue' # the progress bar slows downloads in 5.1
 
   $repository = 'johnnymayodev/loadout'
-  $version = '0.12.0' # must match version= in run.sh
+  $version = '0.13.0' # must match version= in run.sh
 
   if ($env:OS -ne 'Windows_NT') {
     throw 'run.ps1 supports Windows only; use run.sh on macOS and Linux'
