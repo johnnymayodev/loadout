@@ -25,13 +25,21 @@ const SourceDirName = ".loadout"
 // repository do not load the global instructions as project instructions.
 const SourceFileName = "AGENTS.global.md"
 
+// SettingsFileName is the file of Claude Code settings to merge, relative to
+// SourceDirName. It is merged into the harness's own settings file, never
+// linked, because the user and the harness write to that file too.
+const SettingsFileName = "settings/claude.json"
+
 // Harness is one supported AI coding harness and where it reads its global
 // instructions and skills from.
 type Harness struct {
-	ID          string
-	Name        string
-	Target      string
-	SkillsDir   string
+	ID        string
+	Name      string
+	Target    string
+	SkillsDir string
+	// Settings is the harness's own settings file, which SettingsFileName is
+	// merged into, or "" when loadout has no settings for the harness.
+	Settings    string
 	Executables []string
 	InstallDirs []string
 	// Copy is true when the harness receives copies of the store's items
@@ -160,6 +168,7 @@ func BuildContext(lookup LookupEnv, cwd, store string) (Context, error) {
 			Name:        "Claude Code",
 			Target:      filepath.Join(home, ".claude", "CLAUDE.md"),
 			SkillsDir:   filepath.Join(home, ".claude", "skills"),
+			Settings:    filepath.Join(home, ".claude", "settings.json"),
 			Executables: []string{"claude"},
 			InstallDirs: []string{filepath.Join(home, ".claude")},
 		},
@@ -500,6 +509,18 @@ func WithInstructions(harnesses []Harness) []Harness {
 	var filtered []Harness
 	for _, h := range harnesses {
 		if h.HasInstructions() {
+			filtered = append(filtered, h)
+		}
+	}
+	return filtered
+}
+
+// WithSettings filters harnesses to those whose settings file loadout can
+// merge settings into.
+func WithSettings(harnesses []Harness) []Harness {
+	var filtered []Harness
+	for _, h := range harnesses {
+		if h.Settings != "" {
 			filtered = append(filtered, h)
 		}
 	}

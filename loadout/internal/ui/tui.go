@@ -392,9 +392,9 @@ func (m *wizard) setMatrixCells(cells []MatrixCell, on bool) {
 	for _, cell := range cells {
 		switch {
 		case !cell.Selectable():
-		case cell.Skill == InstructionsRow && on:
+		case !IsSkillRow(cell.Skill) && on:
 			m.matrixSelected[cell.Key()] = true
-		case cell.Skill == InstructionsRow:
+		case !IsSkillRow(cell.Skill):
 			delete(m.matrixSelected, cell.Key())
 		default:
 			names[cell.HarnessID] = append(names[cell.HarnessID], cell.Skill)
@@ -410,7 +410,7 @@ func (m *wizard) setMatrixCells(cells []MatrixCell, on bool) {
 		}
 		set := make(map[string]bool)
 		for _, name := range matrix.Skills {
-			if name != InstructionsRow && m.matrixSelected[skill.CellKey(name, h.ID)] {
+			if IsSkillRow(name) && m.matrixSelected[skill.CellKey(name, h.ID)] {
 				set[name] = true
 			}
 		}
@@ -448,7 +448,7 @@ func (m *wizard) setMatrixCells(cells []MatrixCell, on bool) {
 			}
 		}
 		for _, name := range matrix.Skills {
-			if name == InstructionsRow {
+			if !IsSkillRow(name) {
 				continue
 			}
 			key := skill.CellKey(name, h.ID)

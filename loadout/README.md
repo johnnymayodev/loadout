@@ -10,6 +10,7 @@ instead (see [Copy mode](#copy-mode)). It runs on macOS, Linux, and Windows.
 ~/.loadout/                           the store (default path)
 ├── .loadout.json                     what loadout installed
 ├── AGENTS.global.md
+├── settings/claude.json              Claude Code settings to merge
 └── skills/<group>/<name>/SKILL.md
 ```
 
@@ -19,7 +20,9 @@ instructions.
 
 Links are per file and per skill. Existing files, directories, and unrelated
 symlinks are never overwritten. The store is the single source of truth:
-copies are overwritten from it, never the other way round.
+copies are overwritten from it, never the other way round. Claude Code's
+`settings.json` is neither linked nor copied: loadout
+[merges settings into it](#claude-code-settings).
 
 > **Upgrading from agent-links 0.6.x:** the tool is now `loadout`. Its store
 > defaults to `~/.loadout` (was `~/.global-agents`), its config lives in
@@ -152,6 +155,10 @@ loadout skills [--all]           open the Harnesses tab (non-terminal: skills ta
 loadout skills --list [--all]    print the installed skills matrix
 loadout skills link <skill>      preview and confirm linking one skill and the skills it requires
 loadout skills unlink <skill>    preview and confirm unlinking one skill
+loadout settings --list          print how the Claude Code settings differ from the store's
+loadout settings link            preview and confirm adding the settings to ~/.claude/settings.json
+loadout settings link --replace  same, also replacing values that differ
+loadout settings unlink          preview and confirm removing the settings loadout added
 loadout sync                     re-copy stale copies and fix each managed link's form, without prompting
 loadout catalog                  same as loadout (non-terminal: catalog --list)
 loadout catalog --list           print every item in the source and its store state
@@ -186,8 +193,8 @@ In a terminal, `loadout` and `catalog` open on the Catalog tab and
 `skills` opens on the Harnesses tab. Every change goes through a review
 screen that shows the exact plan before anything happens.
 
-- **Catalog** lists `AGENTS.global.md` and every skill in the source, grouped
-  by folder. Mark items to download (`[+]`), update (`[↑]`), or delete
+- **Catalog** lists `AGENTS.global.md`, `settings/claude.json`, and every
+  skill in the source, grouped by folder. Mark items to download (`[+]`), update (`[↑]`), or delete
   (`[-]`). `↑ update` means the source has different content, and `(local
   edits)` means the store copy changed since it was installed; the review
   warns before those edits are lost. Deleting an item removes its managed
@@ -198,7 +205,8 @@ screen that shows the exact plan before anything happens.
   skills it requires, and a skill another selected skill requires cannot be
   deselected.
 - **Harnesses** is a matrix of installed items (rows) by harnesses
-  (columns). `AGENTS.global.md` is the first row. Toggle cells to link or
+  (columns). `AGENTS.global.md` is the first row, and
+  `settings/claude.json` follows it for Claude Code only. Toggle cells to link or
   unlink. The same requirements hold in each harness: linking a skill links
   the skills it requires there, and a skill stays linked while a skill linked
   in that harness requires it.
@@ -243,11 +251,11 @@ every harness on Windows).
 Settings tab writes this file.
 
 - `.loadout.json` in the store records each installed item with its
-  source and content hash, and each copy loadout wrote with its target and
-  content hash. loadout only overwrites or deletes items listed
+  source and content hash, each copy loadout wrote with its target and
+  content hash, and the settings it added to `~/.claude/settings.json`. loadout only overwrites or deletes items listed
   there, so a hand-made file in the store is never touched.
 - Repositories download as one tarball from `codeload.github.com`. Only
-  `AGENTS.global.md` and `skills/` are kept. Links, unsafe paths, and
+  `AGENTS.global.md`, `settings/claude.json`, and `skills/` are kept. Links, unsafe paths, and
   oversized archives are rejected.
 - Skill names must be unique across groups, because harness skill
   directories are flat. A duplicate shows as unavailable in the Catalog.
@@ -308,6 +316,39 @@ loadout writes a real copy of the item instead of a symlink.
   the old entry in place. Skills containing symlinks or special files cannot
   be copied.
 - Releases before copy mode reject a manifest that records copies.
+
+## Claude Code settings
+
+`settings/claude.json` holds settings that loadout adds to Claude Code's user
+settings file, `~/.claude/settings.json`. That file is also yours and Claude
+Code's to change, so loadout edits it in place. Download the item in the
+Catalog tab, then turn it on for Claude Code in the Harnesses tab or run
+`loadout settings link`.
+
+- Each value inside the objects of `settings/claude.json` is merged on its own.
+  Every other key keeps its value, order, and formatting. An array is one
+  value; its items are not merged.
+- A missing file is created with only these settings. Nothing is written when
+  every setting is already there.
+- A setting that already has a different value is a conflict: it is shown and
+  left alone, and the rest is merged. `loadout settings link` then exits `1`.
+  `loadout settings link --replace` replaces those values; the old ones are
+  shown in the review but not kept.
+- A file that is not valid JSON (comments included), or whose top level or a
+  setting's parent (such as `attribution`) is not an object, is left untouched
+  with an error.
+- `.loadout.json` records the values loadout added. `loadout settings unlink`,
+  turning the cell off, or deleting the item removes those values if they are
+  unchanged. Settings that were there before, or that you changed since, stay.
+- Updating the item in the Catalog, or `loadout sync`, adds settings that are
+  missing and updates values loadout added. Neither replaces a conflict.
+- The file is replaced atomically and keeps its permissions. When it is a
+  symlink, the file it points at changes and the link stays. If it changes
+  between the review and the write, nothing is written.
+- Settings can include hooks and permissions, which let Claude Code run
+  commands. The review lists every value; read it when the source is not yours.
+- `CLAUDE_CONFIG_DIR` is not followed.
+- Releases before settings support reject a manifest that records them.
 
 ## Skills
 

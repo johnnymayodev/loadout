@@ -21,6 +21,7 @@ import (
 
 	"github.com/johnnymayodev/loadout/loadout/internal/config"
 	"github.com/johnnymayodev/loadout/loadout/internal/harness"
+	"github.com/johnnymayodev/loadout/loadout/internal/settings"
 	"github.com/johnnymayodev/loadout/loadout/internal/skill"
 )
 
@@ -30,9 +31,12 @@ const ManifestName = ".loadout.json"
 // InstructionsID is the item ID of the global instructions file.
 const InstructionsID = "instructions"
 
+// SettingsID is the item ID of the Claude Code settings file.
+const SettingsID = harness.SettingsFileName
+
 // Entry records one installed item.
 type Entry struct {
-	// ID is InstructionsID or "skills/<group>/<name>".
+	// ID is InstructionsID, SettingsID, or "skills/<group>/<name>".
 	ID string `json:"id"`
 	// Source is "<owner>/<repo>@<commit>" or "local:<path>".
 	Source string `json:"source"`
@@ -53,11 +57,54 @@ type Copy struct {
 	Hash string `json:"hash"`
 }
 
-// Manifest is the store's record of installed items and of the copies made
-// from them.
+// Merge records the settings that loadout merged into a harness's settings
+// file. Only recorded values are ever updated or removed, and only while the
+// file still holds them unchanged.
+type Merge struct {
+	// Target is the absolute path of the harness's settings file.
+	Target string `json:"target"`
+	// Values are the values and objects loadout added (settings.Result.Owned).
+	// It is empty when the file already had every setting.
+	Values []settings.Value `json:"values"`
+}
+
+// Manifest is the store's record of installed items, of the copies made
+// from them, and of the settings merged into harness settings files.
 type Manifest struct {
 	Items  []Entry `json:"items"`
 	Copies []Copy  `json:"copies,omitempty"`
+	Merges []Merge `json:"merges,omitempty"`
+}
+
+// FindMerge returns the settings recorded for the settings file at target.
+func (m Manifest) FindMerge(target string) (Merge, bool) {
+	for _, r := range m.Merges {
+		if harness.SamePath(r.Target, target) {
+			return r, true
+		}
+	}
+	return Merge{}, false
+}
+
+// WithMerge returns m with r recorded, replacing any record of its target.
+func (m Manifest) WithMerge(r Merge) Manifest {
+	if r.Values == nil {
+		r.Values = []settings.Value{}
+	}
+	next := m.WithoutMerge(r.Target)
+	next.Merges = append(next.Merges, r)
+	return next
+}
+
+// WithoutMerge returns m without a record of the settings file at target.
+func (m Manifest) WithoutMerge(target string) Manifest {
+	next := Manifest{Items: m.Items, Copies: m.Copies}
+	for _, r := range m.Merges {
+		if !harness.SamePath(r.Target, target) {
+			next.Merges = append(next.Merges, r)
+		}
+	}
+	return next
 }
 
 // FindCopy returns the copy recorded at target.
@@ -90,7 +137,7 @@ func (m Manifest) WithCopy(c Copy) Manifest {
 
 // WithoutCopy returns m without a copy at target.
 func (m Manifest) WithoutCopy(target string) Manifest {
-	next := Manifest{Items: m.Items}
+	next := Manifest{Items: m.Items, Merges: m.Merges}
 	for _, c := range m.Copies {
 		if !harness.SamePath(c.Target, target) {
 			next.Copies = append(next.Copies, c)
@@ -102,7 +149,7 @@ func (m Manifest) WithoutCopy(target string) Manifest {
 // WithoutItem returns m without the item with the given ID. Its copies stay
 // recorded until they are removed.
 func (m Manifest) WithoutItem(id string) Manifest {
-	next := Manifest{Copies: m.Copies}
+	next := Manifest{Copies: m.Copies, Merges: m.Merges}
 	for _, e := range m.Items {
 		if e.ID != id {
 			next.Items = append(next.Items, e)
@@ -163,6 +210,21 @@ func LoadManifest(storeDir string) (Manifest, error) {
 		}
 		targets[c.Target] = true
 	}
+	merged := make(map[string]bool, len(m.Merges))
+	for _, r := range m.Merges {
+		if !filepath.IsAbs(r.Target) || filepath.Clean(r.Target) != r.Target {
+			return Manifest{}, fmt.Errorf("store manifest %s: settings target must be a clean absolute path: %q", path, r.Target)
+		}
+		if merged[r.Target] {
+			return Manifest{}, fmt.Errorf("store manifest %s: duplicate settings target %q", path, r.Target)
+		}
+		merged[r.Target] = true
+		for _, v := range r.Values {
+			if len(v.Path) == 0 || len(v.Value) == 0 {
+				return Manifest{}, fmt.Errorf("store manifest %s: incomplete setting for %q", path, r.Target)
+			}
+		}
+	}
 	return m, nil
 }
 
@@ -179,11 +241,14 @@ func SaveManifest(storeDir string, m Manifest) error {
 }
 
 // ItemPath returns where the item with the given ID lives in storeDir. It
-// rejects any ID that is not InstructionsID or "skills/<group>/<name>" with
-// plain path components.
+// rejects any ID that is not InstructionsID, SettingsID, or
+// "skills/<group>/<name>" with plain path components.
 func ItemPath(storeDir, id string) (string, error) {
 	if id == InstructionsID {
 		return filepath.Join(storeDir, harness.SourceFileName), nil
+	}
+	if id == SettingsID {
+		return filepath.Join(storeDir, filepath.FromSlash(harness.SettingsFileName)), nil
 	}
 	parts := strings.Split(id, "/")
 	if len(parts) != 3 || parts[0] != "skills" {
@@ -307,6 +372,7 @@ func HasLocalEdits(storeDir string, e Entry) (bool, error) {
 // Installed is what the manifest records as installed.
 type Installed struct {
 	Instructions bool
+	Settings     bool
 	// Skills are sorted by name.
 	Skills []skill.Skill
 }
@@ -334,6 +400,10 @@ func LoadInstalled(storeDir string) (Installed, error) {
 		}
 		if e.ID == InstructionsID {
 			installed.Instructions = true
+			continue
+		}
+		if e.ID == SettingsID {
+			installed.Settings = true
 			continue
 		}
 		name := filepath.Base(path)

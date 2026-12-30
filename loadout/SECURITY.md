@@ -59,11 +59,22 @@ Reports are handled on a best-effort basis.
   rejected for `skills link` and `skills unlink`, for store manifest item
   IDs, and for catalog skill directories. In harness locations, the tool only
   creates symlinks and removes or repoints symlinks into its store; it never
-  overwrites an existing file, directory, or unrelated symlink. Each
+  overwrites an existing file, directory, or unrelated symlink. The one
+  exception is `~/.claude/settings.json`, which it edits in place (see below).
+  Each
   destination is re-checked immediately before it is changed. That check is not
   atomic with the change, so a concurrent replacement in the gap is not
   prevented.
-- **Terminal output.** Skill directory names containing control characters are
+- **Claude Code settings.** `settings/claude.json` from the source is merged into
+  `~/.claude/settings.json`, and settings can include hooks and permissions that
+  let Claude Code run commands. The review lists every value before a link or a
+  Catalog update; `loadout sync` applies what is already in the store without
+  asking. Existing values that loadout did not add are only replaced with
+  `--replace`. The file is staged beside the original, keeps its permissions,
+  and is renamed into place only if the original is unchanged since the review.
+  As above, that check is not atomic with the rename.
+- **Terminal output.** Unprintable characters in settings are escaped before
+  they are shown. Skill directory names containing control characters are
   rejected at discovery, so they cannot inject escape sequences into the
   plain-text tables, the TUI, or error messages.
 - **Downloads and cache.** Downloads are HTTPS-only (in `run.sh`,
@@ -73,7 +84,8 @@ Reports are handled on a best-effort basis.
 - **Repository tarballs.** The catalog downloads one tarball over HTTPS from
   `codeload.github.com` and reads it in memory. Entries outside the single
   top-level directory, absolute or `..` paths, and links or special files
-  among the kept `AGENTS.global.md` and `skills/` are rejected; the stream,
+  among the kept `AGENTS.global.md`, `settings/claude.json`, and `skills/` are
+  rejected; the stream,
   the kept bytes, and each file are size-capped. Items are staged in the store
   and hash-checked before they are renamed into place, and only items listed
   in the store manifest are ever overwritten or deleted.

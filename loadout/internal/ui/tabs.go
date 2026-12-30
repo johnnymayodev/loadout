@@ -14,6 +14,7 @@ import (
 
 	"github.com/johnnymayodev/loadout/loadout/internal/catalog"
 	"github.com/johnnymayodev/loadout/loadout/internal/skill"
+	"github.com/johnnymayodev/loadout/loadout/internal/store"
 )
 
 // The tabbed program behind bare loadout: a Catalog tab that downloads,
@@ -40,7 +41,7 @@ var tabNames = []string{"Catalog", "Harnesses", "Settings"}
 type CatalogEntry struct {
 	ID    string
 	Name  string
-	Group string // "instructions" for the instructions file
+	Group string // "instructions" or "settings" for those files
 
 	Installed   bool
 	Update      bool // the source has different content
@@ -531,7 +532,7 @@ func (m *tabsModel) markUpdates(entries []CatalogEntry) {
 	added := make(map[string]string)
 	var blocked []skill.Need
 	for _, e := range entries {
-		if isInstructions(e) {
+		if isFile(e) {
 			m.marks[e.ID] = markUpdate
 			continue
 		}
@@ -558,7 +559,7 @@ func (m *tabsModel) updatable(e CatalogEntry) bool {
 // A skill brings the skills it requires along, and a skill that another
 // selected skill requires stays selected.
 func (m *tabsModel) toggle(e CatalogEntry) {
-	if !isInstructions(e) {
+	if !isFile(e) {
 		switch {
 		case m.entrySelected(e):
 			m.deselectEntries([]CatalogEntry{e})
@@ -598,7 +599,7 @@ func (m *tabsModel) selectEntries(entries []CatalogEntry) {
 	added := make(map[string]string)
 	var blocked []skill.Need
 	for _, e := range entries {
-		if isInstructions(e) {
+		if isFile(e) {
 			switch {
 			case e.Installed && m.marks[e.ID] == markDelete:
 				delete(m.marks, e.ID)
@@ -633,7 +634,7 @@ func (m *tabsModel) selectEntries(entries []CatalogEntry) {
 func (m *tabsModel) deselectEntries(entries []CatalogEntry) {
 	var names []string
 	for _, e := range entries {
-		if isInstructions(e) {
+		if isFile(e) {
 			switch {
 			case e.Installed:
 				m.marks[e.ID] = markDelete
@@ -660,13 +661,15 @@ func (m *tabsModel) deselectEntries(entries []CatalogEntry) {
 	m.status = dependencyStatus(nil, kept, nil)
 }
 
-func isInstructions(e CatalogEntry) bool { return e.Group == "instructions" }
+// isFile reports whether e is the instructions or settings file rather than
+// a skill. Files require nothing and nothing requires them.
+func isFile(e CatalogEntry) bool { return e.Group == "instructions" || e.ID == store.SettingsID }
 
 // requires maps each skill row's name to the skills it requires.
 func (m *tabsModel) requires() skill.Requires {
 	r := make(skill.Requires)
 	for _, e := range m.entries {
-		if !isInstructions(e) && len(e.Requires) > 0 {
+		if !isFile(e) && len(e.Requires) > 0 {
 			r[e.Name] = e.Requires
 		}
 	}
@@ -678,7 +681,7 @@ func (m *tabsModel) requires() skill.Requires {
 func (m *tabsModel) enabledSkills() map[string]bool {
 	set := make(map[string]bool)
 	for _, e := range m.entries {
-		if !isInstructions(e) && m.entrySelected(e) {
+		if !isFile(e) && m.entrySelected(e) {
 			set[e.Name] = true
 		}
 	}
@@ -689,7 +692,7 @@ func (m *tabsModel) enabledSkills() map[string]bool {
 // that is installed or can be downloaded.
 func (m *tabsModel) canEnable(name string) bool {
 	for _, e := range m.entries {
-		if !isInstructions(e) && e.Name == name && m.entrySelectable(e) {
+		if !isFile(e) && e.Name == name && m.entrySelectable(e) {
 			return true
 		}
 	}
@@ -700,7 +703,7 @@ func (m *tabsModel) canEnable(name string) bool {
 // the store. An update mark stays on a skill that remains.
 func (m *tabsModel) applySkills(set map[string]bool) {
 	for _, e := range m.entries {
-		if isInstructions(e) {
+		if isFile(e) {
 			continue
 		}
 		want := set[e.Name]
@@ -1016,7 +1019,9 @@ func (m *tabsModel) usagePopup(t theme, inner int) string {
 	body := t.bold.Render(e.Name) + t.faint.Render("  "+e.Group)
 	usage := e.Usage
 	switch {
-	case isInstructions(e):
+	case e.ID == store.SettingsID:
+		usage = "Settings for Claude Code. Linking adds them to your ~/.claude/settings.json and leaves everything else in that file alone; unlinking removes only what was added."
+	case isFile(e):
 		usage = "Your global instructions. Every harness loads them through a link; edit them in the store or the source."
 	case usage == "":
 		usage = "No usage notes for this skill."
@@ -1025,7 +1030,7 @@ func (m *tabsModel) usagePopup(t theme, inner int) string {
 	if len(e.Requires) > 0 {
 		body += "\n\n" + lipgloss.NewStyle().Width(width).Render(t.faint.Render("Requires: ")+strings.Join(e.Requires, ", "))
 	}
-	if !isInstructions(e) {
+	if !isFile(e) {
 		if by := m.requires().Dependents(m.allSkills(), e.Name); len(by) > 0 {
 			body += "\n" + lipgloss.NewStyle().Width(width).Render(t.faint.Render("Required by: ")+strings.Join(by, ", "))
 		}
@@ -1042,7 +1047,7 @@ func (m *tabsModel) usagePopup(t theme, inner int) string {
 func (m *tabsModel) allSkills() map[string]bool {
 	set := make(map[string]bool)
 	for _, e := range m.entries {
-		if !isInstructions(e) {
+		if !isFile(e) {
 			set[e.Name] = true
 		}
 	}

@@ -12,6 +12,13 @@ import (
 // empty, which no skill name can be.
 const InstructionsRow = ""
 
+// SettingsRow is the matrix row key of the Claude Code settings file. It
+// contains a slash, which no skill name can.
+const SettingsRow = harness.SettingsFileName
+
+// IsSkillRow reports whether a matrix row is a skill rather than a file.
+func IsSkillRow(row string) bool { return row != InstructionsRow && row != SettingsRow }
+
 // rowLabel is the name a matrix row is shown with.
 func rowLabel(row string) string {
 	if row == InstructionsRow {
@@ -21,7 +28,7 @@ func rowLabel(row string) string {
 }
 
 // MatrixCell is one item/harness cell in the matrix. Skill is the row key:
-// a skill name, or InstructionsRow.
+// a skill name, InstructionsRow, or SettingsRow.
 type MatrixCell struct {
 	Skill       string
 	HarnessID   string
@@ -37,6 +44,11 @@ type MatrixCell struct {
 	// longer matches the store, or an entry in the other form than its
 	// harness uses.
 	Stale bool
+	// Conflicts counts the settings that have another value in the harness's
+	// settings file, and Problem is why that file cannot be merged into.
+	// Both are only set in SettingsRow.
+	Conflicts int
+	Problem   string
 }
 
 // Key is the cell's stable identity.
@@ -246,6 +258,8 @@ func (m *wizard) matrixDetails() string {
 	target := harness.DisplayPath(cell.Target, m.flow.Ctx.Home)
 	var state string
 	switch {
+	case skill == SettingsRow:
+		state = settingsState(cell, m.matrixSelected[cell.Key()])
 	case cell.Unavailable != "" && cell.State != harness.Managed:
 		state = cell.Unavailable
 	case cell.State == harness.Path:
@@ -267,6 +281,31 @@ func (m *wizard) matrixDetails() string {
 		state = "not linked"
 	}
 	return fmt.Sprintf("%s %s → %s · %s", rowLabel(skill), h.Name, target, state)
+}
+
+// settingsState describes a settings cell. Settings are merged into a file
+// that stays the user's, so the link wording does not fit.
+func settingsState(cell MatrixCell, selected bool) string {
+	linked := cell.State == harness.Managed
+	var state string
+	switch {
+	case cell.Problem != "":
+		return cell.Problem
+	case linked && !selected:
+		return "will be removed"
+	case linked && cell.Stale:
+		state = "out of sync; will be merged"
+	case linked:
+		state = "merged"
+	case selected:
+		state = "will be merged"
+	default:
+		state = "not merged"
+	}
+	if cell.Conflicts > 0 {
+		state += fmt.Sprintf(" (%d conflict(s) left alone)", cell.Conflicts)
+	}
+	return state
 }
 
 // matrixStatus summarizes desired selections and pending changes.

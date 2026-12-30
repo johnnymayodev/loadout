@@ -16,6 +16,7 @@ mirrors the monorepo root:
 <store>/
 ├── .loadout.json                   (store.ManifestName) what the tool installed
 ├── AGENTS.global.md                (harness.SourceFileName)
+├── settings/claude.json            (harness.SettingsFileName) merged, never linked
 └── skills/<group>/<name>/SKILL.md
 ```
 
@@ -55,6 +56,7 @@ internal/harness          environment/path resolution, harness definitions,
 internal/skill            skill name validation, matrix cell keys, SKILL.md
                           metadata (usage, requires), and requirement sets
 internal/config           config file (store path, source repo, copy overrides) load and save
+internal/settings         JSON settings merge that edits the document's bytes
 internal/store            store manifest, item content hash, local-edit detection
 internal/catalog          source catalogs (local checkout or GitHub tarball)
 internal/plan             planning, applying, and rendering symlink and copy mutations
@@ -107,7 +109,9 @@ paths, file bytes, directories, and the executable bit, not other permission
 bits; a store item that no longer matches its recorded hash has local edits.
 The manifest's `copies` list records each copy written into a harness (target,
 item ID, hash at write time). Older binaries reject a manifest with `copies`,
-because manifests are decoded with unknown fields disallowed.
+because manifests are decoded with unknown fields disallowed. The `merges`
+list records, per harness settings file, the values loadout added; the same
+applies to it.
 
 `store.LoadInstalled` is the only way flows learn what to link: the
 instructions flag and every installed skill, sorted by name. An installed
@@ -115,7 +119,7 @@ item missing from the store, or two installed skills with one name, is an
 error. `store.Unusable` reports a store that is a git clone or a symlink;
 Settings warns about it.
 
-`internal/catalog` lists `AGENTS.global.md` and every
+`internal/catalog` lists `AGENTS.global.md`, `settings/claude.json`, and every
 `skills/<group>/<name>` with a regular `SKILL.md` from a source, read through
 `fs.FS`: `LocalSource` for a checkout, or `FetchTarball` for one in-memory
 GitHub tarball from `codeload.github.com`. The tarball reader rejects unsafe
@@ -174,6 +178,16 @@ Keep these invariants when changing plan or flow code:
   in the source. Plans apply create, then sync, then remove. `plan.Sync` and
   `loadout sync` resync every stale managed entry without a prompt; a store
   update re-copies the item's copies, and a failed re-copy only warns.
+- Settings (`plan.SettingsPlan`) are merged into `Harness.Settings`, a file the
+  user and the harness also write. `settings.Merge` computes the new bytes from
+  the bytes read, so never decode and re-encode the document: that would lose
+  key order, formatting, and large numbers. A plan holds both versions, and
+  `replaceSettings` writes only while the file still matches the one that was
+  planned. Update and remove only values recorded in `merges` that are
+  unchanged; anything else that differs is a conflict, replaced only by
+  `settings link --replace`. Empty strings are values. A merge that changes
+  nothing must not write the file. Linked means a `merges` record exists, even
+  an empty one. Add settings by editing `settings/claude.json`; no Go changes.
 - Instructions and skills are independent; skills mode does not create or
   require the instructions file.
 - Instruction and skill actions are planned and reviewed separately, and the
@@ -283,6 +297,9 @@ Test layers:
   expectations, not disposable snapshots. Regenerate with
   `go test ./internal/cli -update` only when the output change is intentional
   and reviewed.
+- `internal/settings` — merge tests, plus `FuzzMerge`, which checks that undoing
+  a merge restores the document. After changing the byte editor, run
+  `go test ./internal/settings -fuzz FuzzMerge -fuzztime 20s`.
 - `internal/runner` — drives `run.sh` end to end with stub `curl`, `uname`, and
   downloaded-asset executables, including checkout mode with a committed
   stub binary. No network or release is required. Fixtures run a copy of

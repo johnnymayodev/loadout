@@ -257,8 +257,8 @@ func catalogEntries(ctx harness.Context, src *catalog.Source) ([]ui.CatalogEntry
 	entries := make([]ui.CatalogEntry, 0, len(all))
 	for _, it := range all {
 		entry := ui.CatalogEntry{ID: it.ID, Name: it.Name, Group: it.Group}
-		if it.Kind == catalog.Instructions {
-			entry.Group = "instructions"
+		if it.Kind != catalog.Skill {
+			entry.Group = string(it.Kind)
 		}
 		source, inSource := offered[it.ID]
 		entry.Unavailable = source.Unavailable
