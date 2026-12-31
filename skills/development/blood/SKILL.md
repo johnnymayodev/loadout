@@ -8,11 +8,17 @@ metadata:
 # Blood
 
 Blood ships its own skill with each compiler version. Read that one and follow
-it, because the syntax changes between releases:
+it, because the syntax changes between releases.
+
+On macOS and Linux:
 
 1. If the project's `package.blood` or `workspace.blood` pins
    `toolchain: "X.Y.Z"`, read `~/.blood/toolchains/vX.Y.Z/share/skill/SKILL.md`.
 2. Otherwise, read `~/.blood/default/share/skill/SKILL.md`.
+
+On Windows, read `%LOCALAPPDATA%\Programs\Blood\share\blood\skill\SKILL.md`.
+Blood can't download pinned versions there, so if the project pins a different
+version than the `.version` file next to that skill, tell the user.
 
 Its links to `references/` and `examples/` are relative to the directory it is
 in, not to this one.
@@ -21,5 +27,6 @@ If the file is missing, run `blood --version`:
 
 - If it works, use `blood guide list` and `blood guide <topic>` instead.
 - If it fails, Blood isn't installed or isn't on `PATH` (check
-  `~/.blood/bin/blood`). Ask the user before installing it from
+  `~/.blood/bin/blood`, or `%LOCALAPPDATA%\Programs\Blood\bin\blood.exe` on
+  Windows). Ask the user before installing it from
   https://github.com/anomalyco/blood.
