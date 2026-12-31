@@ -16,6 +16,18 @@
 - Never expose or commit secrets or credentials.
 - Require permission before deploying, publishing packages, or modifying production systems or data.
 
+### Administrator commands (Windows only)
+
+Skip this section on macOS and Linux.
+
+- Never trigger a UAC prompt (`Start-Process -Verb RunAs`, `gsudo`, installers that elevate themselves). Nobody may be at the PC to answer it.
+- When a command needs admin rights, run `admin-run '<PowerShell command>'` from the PowerShell tool. The user gets an approval in T3 Code, often on their phone, and the command then runs elevated.
+- Write the whole command as one literal string, so the approval shows exactly what will run. Don't hide the work in a variable, an encoded command or a script file the user hasn't seen.
+- Say in one line what the command does and why before calling it. Keep each call to one purpose, and use normal rights for everything that doesn't need admin.
+- Set the tool timeout to 600000 ms. If it reports "still running", don't run it again; read the result files it names.
+- If the user denies it, stop and ask. Don't look for another way to get admin rights.
+- It is an approval route only. The rules on installing software and changing machine-wide settings still apply.
+
 ### Blast Radius
 
 - Never touch production live databases unless explicitly told to. Before running anything that connects to one or could change its data, name what you're about to do and ask. Reading or editing related code, schemas, or migration files needs no approval.
