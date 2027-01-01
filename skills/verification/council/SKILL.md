@@ -8,8 +8,9 @@ metadata:
 # Council
 
 Bring in three delegates to help with the user's request, usually for review
-or feedback. Use the currently selected model, at medium reasoning effort. If 
-the user's instructions name council members, use those. 
+or feedback. Use the currently selected model for all three, unless the user or
+their instructions name other models or council members. Do not change the reasoning
+effort unless the user asks for a specfic one.
 
 In T3 Code, use `orchestrator_capabilities` to resolve the models, then
 `delegate_task` to start the three delegates in parallel. Elsewhere, use
